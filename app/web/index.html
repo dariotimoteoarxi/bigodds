@@ -336,6 +336,7 @@
   .tray b { color: var(--lime); font-size: 18px; }
   .tray .n { background: var(--lime); color: #0B1F17; border-radius: 999px; min-width: 24px; height: 24px; display: grid; place-items: center; font-size: 13px; }
   .legedit { display: grid; grid-template-columns: 1fr 92px 32px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+  .legedit.dayrow { grid-template-columns: 1fr 76px 64px; } #dpv:empty { display: none; }
   .legedit small { display: block; color: var(--muted); font-size: 12px; }
   .legedit input { width: 100%; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 8px; font-size: 15px; text-align: right; }
   .legedit .x { background: none; border: 0; color: var(--faint); font-size: 18px; }
@@ -714,7 +715,8 @@ function hojeTabs(tips, now) {
   if (!tabs.some(([k]) => k === hojeTab)) hojeTab = 'apostas';
   const body = {
     apostas: () => !tips.length ? '<div class="note">Hoje não há apostas que passem o meu critério. Vê o Maior risco ou volta mais logo.</div>'
-      : later.map(({ p, g }, i) => tipCard(p, g, now, i === 0)).join('') + (started.length ? `<h3 class="section-title" style="font-size:18px;margin-top:22px">Já a decorrer ou terminadas</h3>${started.map(({ p, g }) => tipCard(p, g, now)).join('')}` : ''),
+      : (later.length ? `<button class="btn ghost" data-dayreg style="width:100%;margin:4px 0 2px">Registar as apostas do dia de uma vez</button>` : '')
+      + later.map(({ p, g }, i) => tipCard(p, g, now, i === 0)).join('') + (started.length ? `<h3 class="section-title" style="font-size:18px;margin-top:22px">Já a decorrer ou terminadas</h3>${started.map(({ p, g }) => tipCard(p, g, now)).join('')}` : ''),
     multiplas: () => howto('Juntar apostas multiplica a odd, mas também o risco. O número grande é a probabilidade de acertar tudo. Uso só as apostas mais seguras do dia, uma por jogo.')
       + (raspadinhas(data.selecao, Object.fromEntries(data.games.map(g => [g.id, g]))) || '<div class="note">Hoje não há múltiplas com confiança suficiente.</div>'),
     risco: riscoBlock, aovivo: aoVivo, atencao: () => alertas(now),
@@ -806,6 +808,47 @@ const dayLabel = iso => {  // "Hoje", "Amanhã" ou "seg. 20/10"
   if (k === new Date(t.getTime() + 864e5).toLocaleDateString('sv-SE')) return 'Amanhã';
   return new Date(iso).toLocaleDateString('pt-PT', { weekday: 'short', day: '2-digit', month: '2-digit' });
 };
+function daySheet() {
+  const rows = data.selecao.apostas.map(p => ({ p, ...selFor(p.game_id, p.sel) }))
+    .filter(r => r.g && r.s && new Date(r.g.kickoff) > Date.now() && !isBet(r.g, r.p.sel));
+  if (!rows.length) return toast('Já registaste todas as apostas do dia que ainda não começaram');
+  openSheet(`<div class="grab"></div><p class="eyebrow">Registar apostas do dia</p><h2>Escreve a odd de cada uma</h2>
+    <p class="sub">Só guardo as que tiverem odd. O valor vem calculado; podes mudá-lo.</p>
+    ${rows.map((r, i) => `<div class="legedit dayrow"><div><b>${esc(r.s.label)}</b><small>${esc(r.g.home)} – ${esc(r.g.away)} · ${hm(r.g.kickoff)} · mín. ${fmt(Math.max(ODD_FLOOR, r.s.min_odd_est))}</small></div>
+      <input data-do="${i}" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${cardOdd(r.g.id, r.p.sel) || ''}" aria-label="Odd de ${esc(r.s.label)}">
+      <input data-dv="${i}" type="number" inputmode="decimal" step="0.5" min="0.5" placeholder="€" aria-label="Valor de ${esc(r.s.label)}"></div>`).join('')}
+    <div class="preview" id="dpv"></div>
+    <button class="btn primary" id="saveDay" style="width:100%">Guardar</button>`);
+  const val = i => parseFloat(($(`[data-do="${i}"]`).value || '').replace(',', '.'));
+  // abaixo do mínimo não sugiro valor: só fica guardada se escreveres um à mão
+  const fill = () => {  // valores sugeridos, reduzidos na mesma proporção para caberem no que resta do limite do dia
+    const auto = rows.map((r, i) => { const o = val(i), v = $(`[data-dv="${i}"]`);
+      return v.dataset.manual ? null : { v, s: o >= Math.max(ODD_FLOOR, r.s.min_odd_est) ? betStake(r.s, o) : 0 }; }).filter(Boolean);
+    const manual = rows.reduce((a, r, i) => a + ($(`[data-dv="${i}"]`).dataset.manual ? parseFloat($(`[data-dv="${i}"]`).value) || 0 : 0), 0);
+    const room = Math.max(0, bank() * DAY_LIMIT - spentToday() - manual), want = auto.reduce((a, x) => a + x.s, 0), k = want > room ? room / want : 1;
+    auto.forEach(x => { const v = Math.floor(x.s * k * 10) / 10; x.v.value = v > 0 ? v.toFixed(2) : ''; });
+  };
+  const update = () => {
+    const ok = rows.map((r, i) => ({ r, o: val(i), v: parseFloat($(`[data-dv="${i}"]`).value) })).filter(x => x.o > 1 && x.v > 0);
+    const tot = ok.reduce((a, x) => a + x.v, 0), low = rows.filter((r, i) => val(i) > 1 && val(i) < Math.max(ODD_FLOOR, r.s.min_odd_est));
+    $('#saveDay').textContent = ok.length ? `Guardar ${ok.length} ${ok.length === 1 ? 'aposta' : 'apostas'} · ${eur(tot)}` : 'Guardar';
+    $('#dpv').innerHTML = (low.length ? `<div class="warn">${low.map(r => esc(r.s.label)).join(', ')}: odd abaixo do mínimo, a longo prazo perde dinheiro. Só guardo se escreveres o valor.</div>` : '')
+      + (spentToday() + tot > bank() * DAY_LIMIT ? `<div class="warn">Passa o teu limite de hoje (${eur(bank() * DAY_LIMIT)}).</div>` : '');
+  };
+  rows.forEach((r, i) => { $(`[data-do="${i}"]`).oninput = () => { fill(); update(); }; $(`[data-dv="${i}"]`).oninput = e => { e.target.dataset.manual = '1'; fill(); update(); }; });
+  fill(); update();
+  $('#saveDay').onclick = async () => {
+    const ok = rows.map((r, i) => ({ r, o: val(i), v: parseFloat($(`[data-dv="${i}"]`).value) })).filter(x => x.o > 1 && x.v > 0);
+    if (!ok.length) return toast('Escreve a odd de pelo menos uma');
+    $('#saveDay').disabled = true;
+    let n = 0;
+    try { for (const x of ok) { await saveSingle(x.r.g, x.r.s, x.o, x.v, defBook(x.r.s.sel)); n++; } }
+    catch (e) { toast(`Guardei ${n} de ${ok.length}: ${e.message}`); $('#saveDay').disabled = false; bets = null; load(); return; }
+    closeSheet(); toast(`${n} ${n === 1 ? 'aposta guardada' : 'apostas guardadas'}`); bets = null; load();
+  };
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-dayreg]')) daySheet(); });
+const isBet = (g, sel) => (allBets || []).some(b => b.sel === sel && b.home === g.home && b.date === g.date);
 function tipCard(p, g, now, lead) {
   const started = new Date(g.kickoff) <= now;
   return `<article class="tip ${started ? 'live' : ''}${lead ? ' lead' : ''}">
@@ -824,7 +867,7 @@ function tipCard(p, g, now, lead) {
     <div class="foot">${confDots(p.confianca)}<span class="grow"></span>
       <button class="btn ghost small" data-game="${esc(g.id)}">Ver jogo</button>
       <button class="btn ghost small" data-add="${esc(g.id)}" data-sel="${esc(p.sel)}" ${finished(g) ? 'disabled' : ''}>+ Boletim</button>
-      <button class="btn primary small" data-bet="${esc(g.id)}" data-sel="${esc(p.sel)}" ${finished(g) ? 'disabled' : ''}>Registar</button></div>
+      ${isBet(g, p.sel) ? '<button class="btn ghost small" disabled>Registada</button>' : `<button class="btn primary small" data-bet="${esc(g.id)}" data-sel="${esc(p.sel)}" ${finished(g) ? 'disabled' : ''}>Registar</button>`}</div>
   </article>`;
 }
 
@@ -945,6 +988,8 @@ document.addEventListener('change', async e => {
     + (inp.closest('.tip') ? ` <button class="btn ghost small" data-game="${esc(g.id)}">Ver outras linhas</button>` : '') : ok ? `<b style="color:var(--lime)">Entra · valor +${fmt(edge * 100, 1)}%</b> a ${fmt(odd)}${kellyStake(pr, odd) >= 0.1 ? ` · aposta ${eur(kellyStake(pr, odd))}` : ''}.`
     : `<b style="color:var(--red)">Não entra:</b> a ${fmt(odd)} a casa dá ${pc(1 / odd)} a isto e eu dou ${pc(pr)}${edge < 0 ? '' : ' (margem curta)'}. Mínimo ${fmt(minOdd)}.`
     + (inp.closest('.tip') ? ` <button class="btn ghost small" data-game="${esc(g.id)}">Ver outras linhas</button>` : '');
+  const rb = inp.closest('.tip') && inp.closest('.tip').querySelector('[data-bet]');
+  if (rb) rb.textContent = ok && odd >= s.min_odd_est - 1e-9 ? `Apostei a ${fmt(odd)}` : 'Registar';
   try { await api('/api/apostas', { action: 'odd', game_id: g.id, sel: s.sel, label: s.label, market: s.market, book: myBook(), odd, p: pr, kickoff: g.kickoff }); }
   catch (err) { toast('Não guardei a odd: ' + err.message); }
 });
@@ -1015,17 +1060,41 @@ function gameSheet(id) {
 }
 
 /* ---------- REGISTAR (qualquer aposta) ---------- */
-function betSheet(id, selId) {
+function selFor(id, selId) {
   const g = data.games.find(x => x.id === id), pk = data.selecao.apostas.find(p => p.game_id === id && p.sel === selId);
   // a aposta publicada vale mesmo que o modelo hoje escolhesse outra linha
-  const s = allSels(g).find(x => x.sel === selId) || (pk && { sel: pk.sel, label: pk.label, market: pk.market, p_est: pk.p, conf: pk.conf, min_odd_est: pk.min_odd });
-  const st = (bank() * STAKE[s.conf]).toFixed(2);
+  return { g, s: allSels(g).find(x => x.sel === selId) || (pk && { sel: pk.sel, label: pk.label, market: pk.market, p_est: pk.p, conf: pk.conf, min_odd_est: pk.min_odd }) };
+}
+// valor sugerido: ¼ Kelly com a odd real (como no cartão); sem odd, a fração por confiança
+const betStake = (s, o) => { const k = o > 1 ? kellyStake(s.p_est, o) : 0; return k >= 0.1 ? k : +(bank() * STAKE[s.conf || 'Média']).toFixed(2); };
+const defBook = sel => /^esp:[ha]?y/.test(sel) ? '22bet' : myBook();
+const spentToday = () => todayBets.reduce((a, b) => a + b.stake, 0);
+const cardOdd = (gid, sel) => { const i = [...document.querySelectorAll('.tip .oddchk')].find(x => x.dataset.chk === gid && x.dataset.sel === sel);
+  const o = i && parseFloat(i.value.replace(',', '.')); return o > 1 ? o : null; };
+async function saveSingle(g, s, o, v, book) {
+  await api('/api/apostas', { action: 'add', div: g.div, date: g.date, home: g.home, away: g.away, kickoff: g.kickoff, sel: s.sel,
+    label: s.label, market: s.market, line: s.sel.startsWith('ah:') ? s.line : '', book, odd: o, stake: v, p_fair: s.p_est });
+  slip = slip.filter(l => !(l.game_id === g.id && l.sel === s.sel)); saveSlip();  // já registada: sai do rascunho
+  todayBets.push({ stake: v }); allBets.push({ sel: s.sel, home: g.home, date: g.date });
+}
+// um toque: com a odd da casa escrita no cartão e acima do mínimo, regista logo; senão abre a janela
+async function quickBet(id, selId) {
+  const o = cardOdd(id, selId), { g, s } = selFor(id, selId);
+  if (!o || !s || o < Math.max(ODD_FLOOR, s.min_odd_est)) return false;
+  const v = betStake(s, o);
+  if (spentToday() + v > bank() * DAY_LIMIT) return false;  // a janela mostra o aviso do limite
+  try { await saveSingle(g, s, o, v, defBook(s.sel)); } catch (e) { toast(e.message); return true; }
+  toast(`Registada a ${fmt(o)} com ${eur(v)}. Para apagar: Boletins`); bets = null; load(); return true;
+}
+function betSheet(id, selId) {
+  const { g, s } = selFor(id, selId), o0 = cardOdd(id, selId);
+  const st = betStake(s, o0).toFixed(2);
   openSheet(`<div class="grab"></div><p class="eyebrow">Registar aposta</p><h2>${esc(s.label)}</h2>
     <p class="sub">${esc(s.market)} · ${esc(g.home)} – ${esc(g.away)} · ${hm(g.kickoff)}</p>
     <div class="opt" style="border:1px solid var(--line-soft);border-radius:12px"><span class="name">Acerto estimado</span><span class="pc">${pc(s.p_est)}</span>
       <span class="track ${s.conf}"><i style="width:${s.p_est * 100}%"></i></span><span class="meta">${confDots(s.conf)}<span>entra a ≥ <b>${fmt(s.min_odd_est)}</b></span></span></div>
-    <div class="field"><label>Casa</label><div class="seg" id="book">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === (/^esp:[ha]?y/.test(selId) ? '22bet' : myBook())}">${b}</button>`).join('')}</div></div>
-    <div class="field"><label for="odd">Odd a que apostaste</label><input id="odd" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="ex. ${fmt(s.min_odd_est)}"></div>
+    <div class="field"><label>Casa</label><div class="seg" id="book">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === defBook(selId)}">${b}</button>`).join('')}</div></div>
+    <div class="field"><label for="odd">Odd a que apostaste</label><input id="odd" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="ex. ${fmt(s.min_odd_est)}"${o0 ? ` value="${o0}"` : ''}></div>
     <div class="field"><label for="stk">Valor apostado (€)</label><input id="stk" type="number" inputmode="decimal" step="0.5" min="0.5" value="${st}"></div>
     <div class="preview" id="pv">Escreve a odd para ver o ganho potencial.</div>
     <button class="btn primary" id="save" style="width:100%">Guardar aposta simples</button>
@@ -1039,7 +1108,8 @@ function betSheet(id, selId) {
       ${o < s.min_odd_est ? `<div class="warn">Abaixo da odd mínima (${fmt(s.min_odd_est)}): a longo prazo esta aposta perde dinheiro.</div>` : ''}
       ${todayBets.reduce((a, b) => a + b.stake, 0) + v > bank() * DAY_LIMIT ? `<div class="warn">Passa o teu limite de hoje (${eur(bank() * DAY_LIMIT)}). O meu conselho: reduz o valor.</div>` : ''}`;
   };
-  $('#odd').oninput = update; $('#stk').oninput = update;
+  $('#odd').oninput = update; $('#stk').oninput = update; update();
+  if (!o0) setTimeout(() => $('#odd').focus(), 250);
   $('#toSlip').onclick = () => {
     const n = slip.length; addLeg(g.id, s.sel);
     if (slip.length > n && parseFloat($('#odd').value) > 1) { slip[slip.length - 1].odd = $('#odd').value; saveSlip(); }  // leva a odd já escrita
@@ -1050,10 +1120,7 @@ function betSheet(id, selId) {
     const o = parseFloat($('#odd').value), v = parseFloat($('#stk').value);
     if (!(o > 1 && v > 0)) return toast('Falta a odd ou o valor');
     try {
-      await api('/api/apostas', { action: 'add', div: g.div, date: g.date, home: g.home, away: g.away, kickoff: g.kickoff, sel: s.sel,
-        label: s.label, market: s.market, line: s.sel.startsWith('ah:') ? s.line : '', book: $('#book [aria-pressed="true"]').textContent,
-        odd: o, stake: v, p_fair: s.p_est });
-      slip = slip.filter(l => !(l.game_id === g.id && l.sel === s.sel)); saveSlip();  // já registada: sai do rascunho
+      await saveSingle(g, s, o, v, $('#book [aria-pressed="true"]').textContent);
       closeSheet(); toast('Aposta guardada'); bets = null; load();
     } catch (e) { toast(e.message); }
   };
@@ -1413,7 +1480,7 @@ function wireChart() {
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-game],[data-bet],[data-league],[data-res],[data-del],[data-setres]'); if (!t) return;
   if (t.dataset.setres) { await api('/api/apostas', { action: 'resultado', id: +t.dataset.id, result: t.dataset.setres }); closeSheet(); toast('Resultado guardado'); return loadBets(); }
-  if (t.dataset.bet) return betSheet(t.dataset.bet, t.dataset.sel);
+  if (t.dataset.bet) { t.disabled = true; const done = await quickBet(t.dataset.bet, t.dataset.sel); t.disabled = false; return done || betSheet(t.dataset.bet, t.dataset.sel); }
   if (t.dataset.game) return gameSheet(t.dataset.game);
   if (t.dataset.league) { league = t.dataset.league; return renderJogos(); }
   if (t.dataset.res) return openSheet(`<div class="grab"></div><p class="eyebrow">Resultado da aposta</p><h2>Como acabou?</h2>
@@ -1465,7 +1532,7 @@ function slipSheet() {
   const sameGame = slip.length !== new Set(slip.map(l => l.game_id)).size;
   const imp = importNote; importNote = null;
   openSheet(`<div class="grab"></div><p class="eyebrow">${imp ? 'Lido da foto: confirma antes de guardar' : 'Boletim em construção · ainda não guardado'}</p><h2>${slip.length} ${slip.length === 1 ? 'seleção' : 'seleções'}</h2>
-    <p class="sub">${imp ? 'Verifica jogos, mercados e odds. O valor apostado não vem na foto: escreve-o em baixo.' : 'Escreve a odd que a tua casa dá a cada seleção. A odd total calcula-se sozinha; corrige-a se a casa der outra.'}</p>
+    <p class="sub">${imp ? `Verifica jogos, mercados e odds${imp.stake ? ' e o valor' : '. Não encontrei o valor apostado na foto: confirma-o em baixo'}.` : 'Escreve a odd que a tua casa dá a cada seleção. A odd total calcula-se sozinha; corrige-a se a casa der outra.'}</p>
     ${imp && imp.falhas.length ? `<div class="note warn">${imp.falhas.map(esc).join('<br>')}</div>` : ''}
     ${slip.map((l, i) => `<div class="legedit"><div><b>${esc(l.label)}</b><small>${esc(l.home)} – ${esc(l.away)} · ${hm(l.kickoff)}${l.p ? ` · ${pc(l.p)} · mín. ${fmt(l.min_odd)}` : ''}</small></div>
       <input data-i="${i}" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${esc(l.odd)}" aria-label="Odd de ${esc(l.label)}">
@@ -1473,8 +1540,8 @@ function slipSheet() {
 
     ${sameGame ? '<p class="warn">Tens duas seleções do mesmo jogo: estão ligadas entre si e muitas casas não as aceitam juntas.</p>' : ''}
     <div class="field"><label for="tot">Odd total</label><input id="tot" type="number" inputmode="decimal" step="0.01" min="1.01"></div>
-    <div class="field"><label>Casa</label><div class="seg" id="book">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === (needs22(slip) ? '22bet' : myBook())}">${b}</button>`).join('')}</div></div>
-    <div class="field"><label for="stk">Valor apostado (€)</label><input id="stk" type="number" inputmode="decimal" step="0.5" min="0.5" value="${(bank() * 0.01).toFixed(2)}"></div>
+    <div class="field"><label>Casa</label><div class="seg" id="book">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === (needs22(slip) ? '22bet' : imp ? imp.book : myBook())}">${b}</button>`).join('')}</div></div>
+    <div class="field"><label for="stk">Valor apostado (€)</label><input id="stk" type="number" inputmode="decimal" step="0.5" min="0.5" value="${imp && imp.stake ? imp.stake.toFixed(2) : (bank() * 0.01).toFixed(2)}"></div>
     <div class="preview" id="pv"></div>
     <button class="btn primary" id="saveSlip" style="width:100%">${slip.length === 1 ? 'Guardar aposta' : 'Guardar boletim'}</button>
     <button class="btn ghost" id="moreSlip" style="width:100%;margin-top:8px">+ Juntar outro jogo</button>
@@ -1601,8 +1668,11 @@ function parseSlipText(text) {
                 date: best.g.date, odd: mkt[2].replace(',', '.') });
     i = j;
   }
-  return { legs, falhas, book: /betclic/i.test(text) ? 'Betclic' : '22bet' };
+  // valor apostado: "Montante 2,00 €", "Valor da aposta 2.00", "Apostado: 2,00" (nunca os ganhos)
+  const st = deaccent(text).match(/(?:montante|valor da aposta|apostado|stake)[^\d\n]{0,20}(\d{1,5}[.,]\d{2})/);
+  return { legs, falhas, book: /betclic/i.test(text) ? 'Betclic' : '22bet', stake: st ? +st[1].replace(',', '.') : null };
 }
+console.assert(parseSlipText('Montante da aposta: 2,50 €\nPossíveis ganhos 3,40').stake === 2.5 && parseSlipText('Ganhos 3,40').stake === null, 'stake da foto');
 let importNote = null;
 // fotos de telemóvel têm 12+ megapíxeis: o leitor fica sem memória. Reduz para 1600 px de largura, em cinzento.
 async function shrink(file) {
