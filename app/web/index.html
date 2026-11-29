@@ -45,7 +45,7 @@
   @media (max-width: 640px) { header .wrap { position: relative; } .brand img.word { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 24px; pointer-events: none; } }
 
   .hero { padding: 34px 0 18px; }
-  .eyebrow { color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 10px; }
+  .eyebrow { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
   h1 { font: 600 34px/1.12 var(--serif); letter-spacing: -.01em; margin: 0; }
   h1 em { font-style: normal; color: var(--lime); }
   .lede { color: var(--muted); font-size: 16px; margin: 12px 0 0; max-width: 580px; }
@@ -54,13 +54,13 @@
   .daybar b { display: block; font: 600 20px/1.2 var(--serif); }
   .daybar span { color: var(--muted); font-size: 12px; }
 
-  .tip { background: linear-gradient(180deg, var(--surface), #0B1B14); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin: 14px 0; }
+  .tip { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin: 14px 0; }
   .tip.live { opacity: .55; }
   .when { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; }
   .when .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
   .tip .match { font: 600 22px/1.2 var(--serif); margin: 6px 0 14px; }
   .tip .core { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; }
-  .tip .bet small { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .tip .bet small { color: var(--muted); font-size: 12px; letter-spacing: .06em; }
   .tip .bet b { display: block; font-size: 19px; font-weight: 700; margin-top: 2px; }
   .minodd { margin-top: 10px; display: inline-flex; align-items: baseline; gap: 6px; background: var(--lime-soft); color: var(--lime); border-radius: 999px; padding: 6px 12px; font-weight: 600; }
   .minodd { white-space: nowrap; flex-wrap: wrap; } .tip .bet { min-width: 0; }
@@ -92,7 +92,10 @@
   .btn.small { padding: 6px 12px; font-size: 13px; }
   .btn:disabled { opacity: .4; cursor: default; }
   .grow { flex: 1; }
-  .note { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-sm); background: rgba(158, 193, 255, .07); border-left: 3px solid var(--blue); font-size: 14px; color: #DCE3DA; }
+  .note { margin-top: 12px; padding: 10px 12px; border-radius: var(--r-sm); background: rgba(158, 193, 255, .07); font-size: 14px; color: #DCE3DA; }
+  .note.warn { background: rgba(242, 182, 50, .08); } .note.warn b { color: var(--amber); }
+  .note.stop { background: rgba(232, 111, 94, .10); } .note.stop b { color: var(--red); }
+  .note.ok { background: rgba(198, 244, 50, .07); } .note.ok b { color: var(--lime); }
   .note b { color: var(--blue); font-weight: 600; }
   .empty { text-align: center; padding: 48px 12px; color: var(--muted); }
   .empty h3 { font: 600 22px var(--serif); color: var(--ink); margin: 0 0 6px; }
@@ -124,13 +127,12 @@
     background: rgba(255, 255, 255, .03); border-color: var(--line-soft); color: var(--muted); }
   .flag { flex: none; border-radius: 50%; vertical-align: -3px; }
   .lchips button small { font: 600 11px var(--tech); color: var(--faint); background: rgba(255, 255, 255, .06); border-radius: 999px; padding: 1px 7px; }
-  .lchips button[aria-pressed="true"] { background: linear-gradient(135deg, rgba(198, 244, 50, .18), rgba(198, 244, 50, .06)); color: var(--ink);
-    border-color: rgba(198, 244, 50, .5); box-shadow: 0 6px 18px -10px rgba(198, 244, 50, .6); }
+  .lchips button[aria-pressed="true"] { background: rgba(198, 244, 50, .12); color: var(--ink); border-color: rgba(198, 244, 50, .5); }
   .lchips button[aria-pressed="true"] small { color: var(--bg); background: var(--lime); }
-  .day { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 4px; padding: 12px 16px; border-radius: 14px; border-left: 4px solid var(--lime);
-    background: linear-gradient(90deg, rgba(198, 244, 50, .10), rgba(198, 244, 50, 0) 70%); color: var(--ink); font: 600 18px var(--serif); }
-  .day.today { border-left-color: var(--red); background: linear-gradient(90deg, rgba(232, 111, 94, .14), rgba(232, 111, 94, 0) 70%); }
-  .day .rel { font: 700 11px var(--tech); letter-spacing: .12em; text-transform: uppercase; color: var(--lime); }
+  .day { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 4px; padding: 12px 16px; border-radius: 14px;
+    background: rgba(198, 244, 50, .06); color: var(--ink); font: 600 18px var(--serif); }
+  .day.today { background: rgba(232, 111, 94, .10); }
+  .day .rel { font: 700 11px var(--tech); color: var(--lime); }
   .day.today .rel { color: var(--red); }
   .day .n { margin-left: auto; font: 500 12px var(--tech); color: var(--muted); white-space: nowrap; }
   @media (max-width: 640px) {
@@ -238,7 +240,7 @@
   .legend i.ref { border-top: 2px dashed var(--muted); }
   .tooltip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 8px 10px; font-size: 12px; white-space: nowrap; display: none; z-index: 2; }
   .tooltip b { font-size: 14px; }
-  .forecast { background: linear-gradient(135deg, rgba(198, 244, 50, .10), rgba(47, 143, 91, .08)); border: 1px solid rgba(198, 244, 50, .25); border-radius: var(--r); padding: 18px; margin: 12px 0; }
+  .forecast { background: #0F2419; border: 1px solid rgba(198, 244, 50, .25); border-radius: var(--r); padding: 18px; margin: 12px 0; }
   .forecast b { font: 600 26px var(--serif); color: var(--lime); }
   .betrow { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
   .betrow .w { color: var(--muted); font-size: 13px; }
@@ -270,23 +272,18 @@
   /* ===== camada futurista: aurora, vidro, movimento ===== */
   :root { --tech: "Space Grotesk", var(--sans); --glass: rgba(13, 31, 23, .62); --glass-line: rgba(198, 244, 50, .14); --ease: cubic-bezier(.22, 1, .36, 1); --spring: cubic-bezier(.34, 1.36, .64, 1); }
   body { background: #040D09; }
-  body::before { content: ""; position: fixed; inset: -20%; z-index: -2; pointer-events: none;
-    background: radial-gradient(40% 35% at 20% 15%, rgba(198, 244, 50, .10), transparent 70%),
-                radial-gradient(35% 40% at 85% 25%, rgba(47, 143, 91, .22), transparent 70%),
-                radial-gradient(45% 45% at 60% 90%, rgba(46, 120, 160, .12), transparent 70%);
-    animation: aurora 26s ease-in-out infinite alternate; }
   body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .05; mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
   @keyframes aurora { 0% { transform: translate3d(0, 0, 0) rotate(0deg); } 50% { transform: translate3d(4%, -3%, 0) rotate(8deg); } 100% { transform: translate3d(-4%, 3%, 0) rotate(-6deg); } }
   header { background: rgba(4, 13, 9, .55); border-bottom-color: var(--glass-line); }
   .tip, .slip, .kpi, .chart, .mkt, .daybar, .forecast, .vs .team {
-    background: linear-gradient(160deg, rgba(20, 44, 33, .72), rgba(8, 20, 15, .66)); backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%); border: 1px solid var(--glass-line); box-shadow: 0 10px 40px -18px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .04); }
-  .daybar { gap: 0; } .daybar div { background: transparent; border-right: 1px solid var(--glass-line); } .daybar div:last-child { border-right: 0; }
-  .tip { position: relative; overflow: hidden; transition: transform .35s var(--ease), box-shadow .35s var(--ease), border-color .35s; }
-  .tip::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(400px circle at var(--mx, 50%) var(--my, 0%), rgba(198, 244, 50, .09), transparent 45%); opacity: 0; transition: opacity .3s; }
-  .tip:hover { transform: translateY(-3px); border-color: rgba(198, 244, 50, .32); box-shadow: 0 24px 60px -28px rgba(198, 244, 50, .35); }
-  .tip:hover::after { opacity: 1; }
+    background: var(--surface); border: 1px solid var(--line-soft); box-shadow: none; }
+  /* hierarquia: um cartão em destaque (elevado), um tingido, os restantes neutros */
+  .tip.lead, .kpis .kpi:first-child { background: var(--raised); border-color: rgba(198, 244, 50, .26); box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .9); }
+  .kpis .kpi:nth-child(2) { background: #0F2419; border-color: rgba(198, 244, 50, .16); }
+  .daybar { gap: 0; } .daybar div { background: transparent; border-right: 1px solid var(--line-soft); } .daybar div:last-child { border-right: 0; }
+  .tip { position: relative; overflow: hidden; transition: border-color .25s; }
+  .tip:hover { border-color: var(--line); }
   .ring .val b, .daybar b, .kpi b, .slip-h .big, .opt .pc, .orb-mid b, .forecast b { font-family: var(--tech); letter-spacing: -.02em; }
   .eyebrow, .tag, .conf, .minodd, .chip-live { font-family: var(--tech); }
   .ring .arc { animation: draw 1.4s var(--ease) both; }
@@ -299,15 +296,15 @@
   @keyframes viewin { from { opacity: 0; transform: translateX(var(--dx, 0)) translateY(6px); } }  /* desliza para o lado do separador escolhido */
   .btn { transition: transform .15s var(--ease), box-shadow .3s, filter .2s; }
   .btn:active { transform: scale(.96); }
-  .btn.primary { background: linear-gradient(135deg, #D8FF5A, #9BE15D 55%, #4FB47A); box-shadow: 0 8px 26px -10px rgba(198, 244, 50, .7); }
-  .btn.primary:hover { filter: brightness(1.06); box-shadow: 0 10px 34px -10px rgba(198, 244, 50, .9); }
-  .btn.ghost { background: rgba(255, 255, 255, .05); border: 1px solid var(--glass-line); }
-  h1 em { background: linear-gradient(90deg, #E4FF7A, #C6F432 40%, #6FD39A); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .btn.primary { background: var(--lime); box-shadow: none; }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.ghost { background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
+  h1 em { color: var(--lime); }
   /* anéis do dia */
   .hero-grid { display: grid; grid-template-columns: 1fr auto; gap: 26px; align-items: center; }
   .orb { position: relative; width: 190px; height: 190px; }
   .orb svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
-  .orb .glow { position: absolute; inset: 18%; border-radius: 50%; background: radial-gradient(circle, rgba(198, 244, 50, .28), transparent 70%); filter: blur(14px); animation: breathe 4s ease-in-out infinite; }
+  .orb .glow { display: none; }
   @keyframes breathe { 50% { opacity: .55; transform: scale(.92); } }
   .orb-mid { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; line-height: 1.05; }
   .orb-mid b { font-size: 30px; font-weight: 700; }
@@ -346,7 +343,7 @@
 
   /* boletim registado: bilhete */
   .ticket { border: 1px solid var(--glass-line); border-radius: var(--r); padding: 16px; margin: 12px 0;
-    background: linear-gradient(160deg, rgba(20, 44, 33, .72), rgba(8, 20, 15, .66)); }
+    background: var(--surface); }
   .ticket.ganha, .ticket.meio-ganha { border-color: rgba(198, 244, 50, .45); }
   .ticket.perdida, .ticket.meio-perdida { border-color: rgba(232, 111, 94, .35); }
   .t-head { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); }
@@ -385,16 +382,16 @@
   .livebox .pg .row3 .m { height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; margin-top: 4px; } .livebox .pg .row3 .m i { display: block; height: 100%; background: var(--lime); }
   .oddchk { width: 72px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--ink); font: 600 13px var(--tech); }
   .chkout:empty { display: none; }
-  .comphead { display: flex; align-items: center; gap: 8px; margin: 18px 0 6px; font: 600 12px var(--tech); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .comphead { display: flex; align-items: center; gap: 8px; margin: 18px 0 6px; font: 600 12px var(--tech); color: var(--muted); }
   .comphead span { margin-left: auto; color: var(--faint); font-weight: 500; }
   .liveread { margin: 10px 0 0; font-size: 13px; color: var(--muted); } .liveread b { color: var(--ink); font-weight: 600; }
   .slip .casa { margin: 4px 0 6px; font-size: 13px; color: var(--muted); } .slip .casa b { color: var(--lime); font-weight: 600; }
   .fairodd { margin-top: 6px; font: 500 12px var(--tech); color: var(--faint); }
-  .hi140 { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--raised); font-size: 13px; color: var(--muted); }
-  .hi140 span { font: 600 11px var(--tech); text-transform: uppercase; letter-spacing: .04em; color: var(--faint); }
+  .hi140 { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, .045); font-size: 13px; color: var(--muted); }
+  .hi140 span { font: 600 11px var(--tech); letter-spacing: .04em; color: var(--faint); }
   .hi140 b { color: var(--ink); }
   .valchk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 2px; } .valchk .oddchk { width: 118px; }
-  .cv .cvt { margin: 14px 0 4px; font: 600 11px var(--tech); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .cv .cvt { margin: 14px 0 4px; font: 600 11px var(--tech); color: var(--faint); }
   .lad { display: grid; grid-template-columns: minmax(0, 1fr) 40px 70px 72px; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
   .lad .pc { font: 600 13px var(--tech); text-align: right; } .lad .fair { font: 500 12px var(--tech); color: var(--faint); text-align: right; }
   .lad.alvo .name::before { content: '● '; color: var(--lime); font-size: 10px; vertical-align: 2px; }
@@ -430,7 +427,7 @@
   .navn { margin-left: 6px; font: 700 11px var(--tech); color: var(--red); } .navn:empty { display: none; }
   .livecard { display: block; width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; padding: 0; background: none; border: 0; }
   .livecard .livebox { transition: border-color .2s; } .livecard:hover .livebox { border-color: rgba(232, 111, 94, .7); }
-  .livecard .lg { display: inline-flex; align-items: center; gap: 6px; float: right; font: 600 11px var(--tech); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .livecard .lg { display: inline-flex; align-items: center; gap: 6px; float: right; font: 600 11px var(--tech); letter-spacing: .08em; color: var(--muted); }
   /* ecrã de arranque: trevo a crescer folha a folha, anel a rodar e mensagens do que estou a fazer */
   #splash { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--bg);
     transition: opacity .5s ease, visibility .5s; }
@@ -665,13 +662,13 @@ function disciplina() {
   const used = todayBets.reduce((s, b) => s + b.stake, 0), limit = bank() * DAY_LIMIT;
   const lost = todayBets.filter(b => b.result === 'perdida').length;
   const week = allBets.filter(b => b.result !== 'pendente' && Date.now() - new Date(b.kickoff) <= 7 * 864e5).reduce((s, b) => s + (b.profit || 0), 0);
-  if (-week >= bank() * WEEK_LOSS) return `<div class="note" style="border-left-color:var(--red)"><b style="color:var(--red)">Pausa esta semana.</b> Perdeste ${eur(-week)} nos últimos 7 dias, mais de 15% da banca. Os modelos não mudaram; o risco de apostar para recuperar é que mudou. Volta quando o saldo da semana descer abaixo do limite.</div>`;
+  if (-week >= bank() * WEEK_LOSS) return `<div class="note stop"><b>Pausa esta semana.</b> Perdeste ${eur(-week)} nos últimos 7 dias, mais de 15% da banca. Os modelos não mudaram; o risco de apostar para recuperar é que mudou. Volta quando o saldo da semana descer abaixo do limite.</div>`;
   // perseguir perdas: depois de uma aposta perdida, a seguinte com stake 50% maior em menos de 24 h
   const byTime = [...allBets].sort((a, b) => (a.created || '').localeCompare(b.created || ''));
   const chase = byTime.some((b, i) => i && byTime[i - 1].result === 'perdida' && b.stake >= 1.5 * byTime[i - 1].stake
     && new Date(b.created) - new Date(byTime[i - 1].kickoff) < 864e5 && Date.now() - new Date(b.created) < 3 * 864e5);
-  const chaseNote = chase ? `<div class="note" style="border-left-color:var(--amber)"><b style="color:var(--amber)">Atenção:</b> subiste o valor logo a seguir a uma aposta perdida. É o padrão de "perseguir perdas". Mantém o valor sugerido.</div>` : '';
-  if (lost >= STOP_LOSSES) return `<div class="note" style="border-left-color:var(--red)"><b style="color:var(--red)">Pausa por hoje.</b> Já perdeste ${lost} apostas hoje. A regra é parar: os dias maus acontecem e perseguir perdas é o erro mais caro.</div>`;
+  const chaseNote = chase ? `<div class="note warn"><b>Atenção:</b> subiste o valor logo a seguir a uma aposta perdida. É o padrão de "perseguir perdas". Mantém o valor sugerido.</div>` : '';
+  if (lost >= STOP_LOSSES) return `<div class="note stop"><b>Pausa por hoje.</b> Já perdeste ${lost} apostas hoje. A regra é parar: os dias maus acontecem e perseguir perdas é o erro mais caro.</div>`;
   const pctUsed = Math.min(1, used / limit);
   return `<div class="limitline" title="Regras: 5% da banca por dia; pausa depois de ${STOP_LOSSES} apostas perdidas no dia ou de perder 15% da banca numa semana.">
     <span>${pctUsed >= 1 ? 'Limite de hoje atingido' : 'Ainda podes apostar hoje'}</span>
@@ -717,7 +714,7 @@ function hojeTabs(tips, now) {
   if (!tabs.some(([k]) => k === hojeTab)) hojeTab = 'apostas';
   const body = {
     apostas: () => !tips.length ? '<div class="note">Hoje não há apostas que passem o meu critério. Vê o Maior risco ou volta mais logo.</div>'
-      : later.map(({ p, g }) => tipCard(p, g, now)).join('') + (started.length ? `<h3 class="section-title" style="font-size:18px;margin-top:22px">Já a decorrer ou terminadas</h3>${started.map(({ p, g }) => tipCard(p, g, now)).join('')}` : ''),
+      : later.map(({ p, g }, i) => tipCard(p, g, now, i === 0)).join('') + (started.length ? `<h3 class="section-title" style="font-size:18px;margin-top:22px">Já a decorrer ou terminadas</h3>${started.map(({ p, g }) => tipCard(p, g, now)).join('')}` : ''),
     multiplas: () => howto('Juntar apostas multiplica a odd, mas também o risco. O número grande é a probabilidade de acertar tudo. Uso só as apostas mais seguras do dia, uma por jogo.')
       + (raspadinhas(data.selecao, Object.fromEntries(data.games.map(g => [g.id, g]))) || '<div class="note">Hoje não há múltiplas com confiança suficiente.</div>'),
     risco: riscoBlock, aovivo: aoVivo, atencao: () => alertas(now),
@@ -747,7 +744,7 @@ function renderHoje() {
     ${n ? `<div class="daybar"><div><b>${pc(expectedHits / n)}</b><span>acerto</span></div>
       <div><b>${eur(stakeSum)}</b><span>a apostar</span></div>
       <div><b>+${eur(potential)}</b><span>se ganhar tudo</span></div></div>` : ''}</div>
-    ${data.gerado && now - new Date(data.gerado) > 2 * 36e5 ? `<div class="note" style="border-left-color:var(--amber)"><b style="color:var(--amber)">Análise atrasada:</b> a última leitura da nuvem foi ${dayLabel(data.gerado).toLowerCase()} às ${hm(data.gerado)}. Odds, onzes e jogos ao vivo podem estar desatualizados.</div>` : ''}
+    ${data.gerado && now - new Date(data.gerado) > 2 * 36e5 ? `<div class="note warn"><b>Análise atrasada:</b> a última leitura da nuvem foi ${dayLabel(data.gerado).toLowerCase()} às ${hm(data.gerado)}. Odds, onzes e jogos ao vivo podem estar desatualizados.</div>` : ''}
     ${disciplina()}
     ${hojeTabs(tips, now)}
 `;
@@ -809,9 +806,9 @@ const dayLabel = iso => {  // "Hoje", "Amanhã" ou "seg. 20/10"
   if (k === new Date(t.getTime() + 864e5).toLocaleDateString('sv-SE')) return 'Amanhã';
   return new Date(iso).toLocaleDateString('pt-PT', { weekday: 'short', day: '2-digit', month: '2-digit' });
 };
-function tipCard(p, g, now) {
+function tipCard(p, g, now, lead) {
   const started = new Date(g.kickoff) <= now;
-  return `<article class="tip ${started ? 'live' : ''}">
+  return `<article class="tip ${started ? 'live' : ''}${lead ? ' lead' : ''}">
     <div class="when"><b>${dayLabel(g.kickoff)}</b> ${hm(g.kickoff)}<span class="dot"></span>${esc(g.league)}${started ? '<span class="dot"></span>' + (liveBadge(g) || 'já começou') : ''}</div>
     ${(() => { const L = started && liveLeg({ sel: p.sel, div: g.div, date: g.date, home: g.home, label: p.label }); return L ? `<div class="lvnote ${L.cls}" style="font-weight:600;margin:-2px 0 6px">${esc(L.note)}</div>` : ''; })()}
     <div class="match">${esc(g.home)} – ${esc(g.away)}</div>
@@ -820,7 +817,7 @@ function tipCard(p, g, now) {
       <div class="fairodd">odd justa ${fmt(p.fair_odd || 1 / p.p)}</div>${path22(p) ? `<div class="fairodd">22bet › ${esc(path22(p))}${needs22([p]) ? ' · só na 22bet' : ' · também na Betclic'}</div>` : ''}</div>${ring(p.p)}</div>
     ${(() => { const h = !started && line140(g, p); return h ? `<div class="hi140"><span>Para odd 1,40+</span> <b>${esc(h.label)}</b> · ${pc(h.p_est)} · entra com ${fmt(h.min_odd_est)}</div>` : ''; })()}
     ${started ? '' : `<div class="valchk"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(p.sel)}" data-p="${p.p}" data-label="${esc(p.label)}" data-market="${esc(p.market || '')}" aria-label="Odd que a tua casa dá em ${esc(p.label)}"><span class="meta chkout"></span></div>`}
-    ${p.revisao ? `<div class="note" style="border-left-color:var(--amber)"><b style="color:var(--amber)">Em revisão:</b> ${esc(p.revisao)}</div>` : ''}
+    ${p.revisao ? `<div class="note warn"><b>Em revisão:</b> ${esc(p.revisao)}</div>` : ''}
     ${g.onzes && g.onzes.atencao ? onzesNote(g) : ''}
     <details class="why-d"><summary>Porquê</summary><p class="why">${esc(p.texto)}</p><p class="risk">${esc(p.risco)}</p>
       ${g.nota ? `<div class="note"><b>Notícias:</b> ${esc(g.nota)}</div>` : ''}${g.onzes && !g.onzes.atencao ? onzesNote(g) : ''}</details>
@@ -1007,7 +1004,7 @@ function gameSheet(id) {
     ${g.nota ? `<div class="note"><b>Notícias:</b> ${esc(g.nota)}</div>` : ''}
     ${g.taca && g.mk_fonte === 'odds' ? `<div class="note"><b>Taça europeia:</b> com as odds das casas (The Odds API), como nos campeonatos. Sem cantos, que não há nos dados das taças.</div>` : ''}
     ${g.taca && g.mk_fonte !== 'odds' ? `<div class="note"><b>Taça europeia:</b> as percentagens têm a correção europeia por mercado, testada em 521 jogos entre clubes das 6 ligas (no teste de 2025/26–2026/27 acertou o mostrado ou mais); sem cantos, que não há nos dados das taças. Sem odds públicas: escreve a odd da tua casa no caça-valor.</div>` : ''}
-    ${g.alerta ? `<div class="note" style="border-left-color:var(--amber)"><b style="color:var(--amber)">Atenção:</b> ${esc(g.alerta.texto)}</div>` : ''}
+    ${g.alerta ? `<div class="note warn"><b>Atenção:</b> ${esc(g.alerta.texto)}</div>` : ''}
     ${onzesNote(g)}
     <h3>Os meus mercados</h3><div class="field" style="margin:0 0 6px"><label>A tua casa</label><div class="seg" id="mybook">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === myBook()}">${b}</button>`).join('')}</div></div>${howto('Acerto estimado e calibrado com 5 épocas de resultados. Não há odds públicas destes mercados: entra só se a tua casa pagar pelo menos a odd mínima.')}
     ${cacaValor(g)}
@@ -1220,7 +1217,7 @@ function renderDesempenho() {
       ${all.length ? `<b>${signed(fc)}</b><p style="margin:6px 0 0;color:var(--muted);font-size:14px">Junta o que já ganhaste este mês (${signed(monthDone)}), o esperado das apostas em aberto e o teu ritmo atual (${fmt(perDay * 7, 1)} apostas por semana). Intervalo provável: ${signed(fc - 1.28 * sd)} a ${signed(fc + 1.28 * sd)}.</p>`
         : '<p style="margin:6px 0 0;color:var(--muted)">Aparece quando tiveres apostas registadas.</p>'}</div>
     ${chart(all.filter(b => b.result !== 'pendente'))}
-    <button class="btn ghost" data-view-link="boletins" style="width:100%;margin:8px 0">Ver os meus boletins →</button>` : ''}
+    <button class="btn ghost" data-view-link="boletins" style="width:100%;margin:8px 0">Ver os meus boletins</button>` : ''}
     ${dtab === 'equipas' ? equipasPanel(bets.equipas) : ''}
     ${dtab === 'mercados' ? historicoPanel(bets.historico) + livePanel(bets.aprendizagem) + clvPanel(bets.clv_mercados) + precosPanel(bets.precos) + learnPanel(bets.aprendizagem) : ''}
 `;
@@ -1243,7 +1240,7 @@ async function renderPhone(c) {
         <li>Na app, carrega em <b>+</b> e subscreve o canal <b style="font-family:var(--tech);color:var(--lime);user-select:all">${esc(c.topic)}</b></li>
         <li>Pronto. Também podes abrir <a href="${url}" target="_blank" rel="noopener" style="color:var(--lime)">${esc(url)}</a> no telemóvel.</li></ol>
       <p style="font-size:13px;color:var(--faint)">O nome do canal é secreto: quem o souber vê os avisos. Não o partilhes.</p>` : ''}
-    ${c.erro ? `<div class="note" style="border-left-color:var(--amber)">${esc(c.erro)}</div>` : ''}
+    ${c.erro ? `<div class="note warn">${esc(c.erro)}</div>` : ''}
     <button class="btn ${c.ativo ? 'ghost' : 'primary'}" id="phoneToggle" style="width:100%;margin-top:6px">${c.ativo ? 'Desligar avisos no telemóvel' : 'Ativar avisos no telemóvel'}</button>`;
   $('#phoneToggle').onclick = async () => {
     try { renderPhone(await api('/api/avisos', { ativo: !c.ativo, teste: !c.ativo })); toast(c.ativo ? 'Avisos no telemóvel desligados' : 'Ligado: enviei uma mensagem de teste para o canal'); }
@@ -1469,7 +1466,7 @@ function slipSheet() {
   const imp = importNote; importNote = null;
   openSheet(`<div class="grab"></div><p class="eyebrow">${imp ? 'Lido da foto: confirma antes de guardar' : 'Boletim em construção · ainda não guardado'}</p><h2>${slip.length} ${slip.length === 1 ? 'seleção' : 'seleções'}</h2>
     <p class="sub">${imp ? 'Verifica jogos, mercados e odds. O valor apostado não vem na foto: escreve-o em baixo.' : 'Escreve a odd que a tua casa dá a cada seleção. A odd total calcula-se sozinha; corrige-a se a casa der outra.'}</p>
-    ${imp && imp.falhas.length ? `<div class="note" style="border-left-color:var(--amber)">${imp.falhas.map(esc).join('<br>')}</div>` : ''}
+    ${imp && imp.falhas.length ? `<div class="note warn">${imp.falhas.map(esc).join('<br>')}</div>` : ''}
     ${slip.map((l, i) => `<div class="legedit"><div><b>${esc(l.label)}</b><small>${esc(l.home)} – ${esc(l.away)} · ${hm(l.kickoff)}${l.p ? ` · ${pc(l.p)} · mín. ${fmt(l.min_odd)}` : ''}</small></div>
       <input data-i="${i}" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${esc(l.odd)}" aria-label="Odd de ${esc(l.label)}">
       <button class="x" data-rm="${i}" aria-label="Tirar do boletim">×</button></div>`).join('')}
@@ -1726,7 +1723,7 @@ function onzesNote(g) {
   const o = g.onzes;
   if (!o) return '';
   if (!o.confirmado) return `<div class="note"><b>Onzes:</b> ainda não saíram. Saem cerca de 1 h antes; confirmo-os aqui e aviso-te.</div>`;
-  return `<div class="note" style="border-left-color:${o.atencao ? 'var(--amber)' : 'var(--lime)'}"><b style="color:${o.atencao ? 'var(--amber)' : 'var(--lime)'}">${o.atencao ? 'Atenção aos onzes:' : 'Onzes confirmados:'}</b> ${esc(o.texto.replace(/^Onzes confirmados\. /, ''))}</div>`;
+  return `<div class="note ${o.atencao ? 'warn' : 'ok'}"><b>${o.atencao ? 'Atenção aos onzes:' : 'Onzes confirmados:'}</b> ${esc(o.texto.replace(/^Onzes confirmados\. /, ''))}</div>`;
 }
 function liveBadge(g) {
   const l = g.live; if (!l) return '';
@@ -1779,7 +1776,7 @@ function liveBox(g) {
     ${stat('Cantos', l.cantos)}${stat('Amarelos', l.amarelos)}${stat('Remates à baliza', l.remates)}${stat('Posse de bola', l.posse, '%')}${l.vermelhos.some(x => x) ? stat('Vermelhos', l.vermelhos) : ''}
     ${probGolo(g)}
     ${(g.ao_minuto || []).filter(o => o.p < 0.65).map(o => `<p class="liveread"><b>${esc(o.label)}</b> · ${pc(o.p)} agora${o.a_partir ? ` · passa 65% aos ${o.a_partir}'` : ''}</p>`).join('')}
-    ${(g.ao_vivo || []).map(o => `<div class="note" style="border-left-color:var(--red);margin-top:14px"><b style="color:var(--red)">${esc(o.label)} · ${pc(o.p)}</b> · entra com ${fmt(o.min_odd)}+. ${esc(o.texto)}</div>`).join('')
+    ${(g.ao_vivo || []).map(o => `<div class="note stop" style="margin-top:14px"><b>${esc(o.label)} · ${pc(o.p)}</b> · entra com ${fmt(o.min_odd)}+. ${esc(o.texto)}</div>`).join('')
       || liveNote(g)}</div>`;
 }
 function renderAoVivo() {
@@ -1792,7 +1789,8 @@ function renderAoVivo() {
   const sug = live.flatMap(g => (g.ao_vivo || []).map(o => liveTip(o, g)));
   $('#aovivo').innerHTML = `<h2 class="section-title">Ao vivo</h2>
     ${live.length ? howto('O placar atualiza-se a cada minuto; toca num jogo para ver a análise completa. Ao intervalo leio cada jogo e só sugiro quando o acerto passa 65%; os avisos no telemóvel ligam-se na roda dentada.', `${live.length} ${live.length === 1 ? 'jogo a decorrer' : 'jogos a decorrer'} · como funciona`)
-      : `<p class="lede" style="margin-top:4px">Nenhum jogo a decorrer agora.${next ? ` O próximo é ${esc(next.home)} – ${esc(next.away)}, ${dayLabel(next.kickoff).toLowerCase()} às ${hm(next.kickoff)}.` : ''}</p>`}
+      : `<p class="lede" style="margin-top:4px">Nenhum jogo a decorrer agora.${next ? ` O próximo é ${esc(next.home)} – ${esc(next.away)}, ${dayLabel(next.kickoff).toLowerCase()} às ${hm(next.kickoff)}.` : ''}</p>
+        <button class="btn ghost" data-view-link="jogos" style="margin-top:16px">Ver os jogos de hoje</button>`}
     ${sug.length ? `<h3 class="section-title" style="font-size:20px">Leituras ao intervalo</h3>${sug.join('')}` : ''}
     ${byComp(live, liveCard)}
     ${done.length ? `<h3 class="section-title" style="font-size:20px">Terminados hoje</h3>${byComp(done, liveCard)}` : ''}`;
