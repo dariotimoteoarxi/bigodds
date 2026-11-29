@@ -419,6 +419,7 @@ def live_state(games, now=None):
             s["pressao"] = aovivo.pressao(g["div"], s)
     log_live_preds(db(), games)
     out = {g["id"]: {"live": g["live"], "ao_vivo": g["ao_vivo"], "ao_minuto": g["ao_minuto"], "onzes": g.get("onzes")} for g in games if g["live"] or g.get("onzes")}
+    out["_espn"] = {k: v["espn"] for k, v in found.items() if v.get("espn")}  # o telemóvel vai buscar o placar logo ao apito, sem esperar 5 min
     try:
         out["_lembretes"] = lembretes(db(), games, now)
     except Exception:

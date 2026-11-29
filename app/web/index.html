@@ -2161,8 +2161,12 @@ function espnState(e) {
     posse: ['home', 'away'].map(x => stat(side[x], 'possessionPct')), vermelhos: [n('home', 'vermelho'), n('away', 'vermelho')],
     amarelos: [n('home', 'amarelo'), n('away', 'amarelo')], eventos: ev };
 }
+let espnIds = {};  // jogo -> evento ESPN, já conhecido antes do apito
 async function espnRefresh() {
-  const lv = data.games.filter(g => g.live && g.live.espn && g.live.estado !== 'post');
+  // jogos que já deviam ter começado mas a nuvem ainda não viu a decorrer: estado mínimo com o id da ESPN
+  for (const g of data.games) if (!g.live && espnIds[g.id] && Date.now() >= new Date(g.kickoff) - 60e3 && Date.now() - new Date(g.kickoff) < 3 * 3600e3)
+    g._espnWait = espnIds[g.id];
+  const lv = data.games.filter(g => (g.live && g.live.espn && g.live.estado !== 'post') || g._espnWait);
   const day = new Date().toLocaleDateString('sv-SE').replaceAll('-', '');
   // taças: todos os jogos europeus de hoje, mesmo os que não têm análise (placar direto da ESPN)
   const cupNow = calExtra.filter(x => x.taca && x.espn && Math.abs(new Date(x.kickoff) - Date.now()) < 3 * 3600e3 && (!x.live || x.live.estado !== 'post'));
@@ -2175,7 +2179,8 @@ async function espnRefresh() {
   for (const div of new Set(lv.map(g => g.div))) {
     try {
       const j = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${ESPN_SLUG[div]}/scoreboard?dates=${day}`)).json();
-      for (const e of j.events || []) { const g = lv.find(x => x.live.espn === e.id); if (g) Object.assign(g.live, espnState(e)); }
+      for (const e of j.events || []) { const g = lv.find(x => (x.live ? x.live.espn : x._espnWait) === e.id); if (!g) continue;
+        if (g.live) Object.assign(g.live, espnState(e)); else if (e.status.type.state !== 'pre') { g.live = Object.assign(espnState(e), { espn: e.id }); delete g._espnWait; } }
     } catch (err) { /* a ESPN falhou: fica o estado da última análise */ }
   }
 }
@@ -2185,6 +2190,7 @@ async function pollLive() {
     const sig = () => JSON.stringify([data.games.map(g => [g.live, g.ao_vivo, g.ao_minuto, g.onzes]), extraLive().map(x => x.live)]);
     const goals = Object.fromEntries(data.games.map(g => [g.id, g.live ? g.live.hg + g.live.ag : null]));
     const before = sig(), live = await api('/api/live');
+    espnIds = live._espn || espnIds;
     for (const g of data.games) Object.assign(g, live[g.id] || { live: null, ao_vivo: [], ao_minuto: [], onzes: g.onzes || null });
     await espnRefresh();
     for (const g of data.games) if (g.live && goals[g.id] !== null && g.live.hg + g.live.ag > goals[g.id]) g._goal = Date.now();  // golo agora
