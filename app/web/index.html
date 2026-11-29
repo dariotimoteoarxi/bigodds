@@ -553,7 +553,22 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .tip.compact.open .pickbtn.rec { box-shadow: 0 0 0 2px var(--focus); }
   .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .tip.compact .foot { border-top: 0; padding-top: 0; }
-  .tip.compact.live { opacity: .7; }
+  .tip.compact.live { opacity: 1; }
+  .lvmin { display: inline-flex; align-items: center; gap: 5px; font: 700 15px var(--serif); color: var(--red); font-variant-numeric: tabular-nums; }
+  .lvmin i { width: 7px; height: 7px; border-radius: 50%; background: var(--red); animation: pingred 1.4s infinite; }
+  .lvmin.fim { color: var(--muted); }
+  .trow .teams b.sc, .row .teams b.sc { display: flex; justify-content: space-between; gap: 8px; }
+  .trow .teams b.sc span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .trow .teams b.sc em { font: 700 16px var(--serif); font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .lvnote.live { color: var(--muted); }
+  .leg2 { display: grid; grid-template-columns: 50px minmax(0, 1fr) 140px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+  .leg2:last-of-type { border-bottom: 0; }
+  .leg2 .t b { display: block; font: 700 16px var(--serif); font-variant-numeric: tabular-nums; } .leg2 .t small { display: flex; margin-top: 3px; }
+  .leg2 .teams { display: grid; gap: 3px; min-width: 0; } .leg2 .teams b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .leg2 .rev { font-style: normal; font-size: 12px; color: var(--amber); }
+  .daybar { grid-template-columns: repeat(4, 1fr); } .daybar div { padding: 10px 10px; } .daybar b { font-size: 18px; } .daybar span { font-size: 11.5px; }
+  .daybar div i { display: block; height: 3px; margin-top: 6px; border-radius: 2px; background: var(--line-soft); overflow: hidden; } .daybar div i em { display: block; height: 100%; background: var(--lime); }
+  .daybar div.full b { color: var(--amber); } .daybar div.full i em { background: var(--amber); }
   /* tipografia de transmissão desportiva: Archivo no texto, Archivo Narrow nos títulos e números (alinhados) */
   body { font-size: 15px; line-height: 1.45; }
   h1 { font: 700 30px/1.08 var(--serif); letter-spacing: -.005em; }
@@ -793,7 +808,7 @@ document.addEventListener('pointermove', e => { const t = e.target.closest && e.
 const DAY_LIMIT = 0.05, STOP_LOSSES = 2, WEEK_LOSS = 0.15;  // 5% da banca por dia; pausa depois de 2 perdidas no dia ou de perder 15% da banca em 7 dias
 let allBets = [], me = '';  // me: nome da conta (só na Cloudflare)
 let todayBets = [];
-function disciplina() {
+function disciplina(line = true) {
   const used = todayBets.reduce((s, b) => s + b.stake, 0), limit = bank() * DAY_LIMIT;
   const lost = todayBets.filter(b => b.result === 'perdida').length;
   const week = allBets.filter(b => b.result !== 'pendente' && Date.now() - new Date(b.kickoff) <= 7 * 864e5).reduce((s, b) => s + (b.profit || 0), 0);
@@ -805,6 +820,7 @@ function disciplina() {
   const chaseNote = chase ? `<div class="note warn"><b>Atenção:</b> subiste o valor logo a seguir a uma aposta perdida. É o padrão de "perseguir perdas". Mantém o valor sugerido.</div>` : '';
   if (lost >= STOP_LOSSES) return `<div class="note stop"><b>Pausa por hoje.</b> Já perdeste ${lost} apostas hoje. A regra é parar: os dias maus acontecem e perseguir perdas é o erro mais caro.</div>`;
   const pctUsed = Math.min(1, used / limit);
+  if (!line) return chaseNote;
   return `<div class="limitline" title="Regras: 5% da banca por dia; pausa depois de ${STOP_LOSSES} apostas perdidas no dia ou de perder 15% da banca numa semana.">
     <span>${pctUsed >= 1 ? 'Limite de hoje atingido' : 'Ainda podes apostar hoje'}</span>
     <b>${pctUsed >= 1 ? `${eur(used)} <small>apostados</small>` : `${eur(limit - used)} <small>de ${eur(limit)}</small>`}</b>
@@ -813,20 +829,23 @@ function disciplina() {
 function riscoBlock() {
   const R = data.risco || [];
   if (!R.length) return '';
+  openTips = openTips || new Set();
   return `<details class="howto"><summary>Como funciona</summary><p>Acertam perto de metade das vezes; o lucro vem do preço. Em 5 épocas, apostas destas pagas pelo menos 2% acima do justo deram <b>+19,5% de lucro</b> e bateram a odd de fecho em 69% dos casos (só 42 apostas: amostra pequena). Aposta menos: no máximo 1% da banca.</p></details>
-    ${[...R].sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((r, i, A) => `${i && A[i - 1].kickoff.slice(0, 10) === r.kickoff.slice(0, 10) ? '' : dayHead(r.kickoff.slice(0, 10), A.filter(x => x.kickoff.slice(0, 10) === r.kickoff.slice(0, 10)).length, ['aposta', 'apostas'])}<article class="tip" style="border-color:rgba(158,193,255,.35)">
-      <div class="when">${hm(r.kickoff)}<span class="dot"></span>${esc(r.league)}</div>
-      <div class="match">${esc(r.home)} – ${esc(r.away)}</div>
-      <div class="core"><div class="bet"><small>${esc(r.market)}</small><b>${esc(r.label)}</b>
-        <div class="minodd"><span>entra com</span> ${fmt(r.min_odd)}+</div><div class="fairodd">odd justa ${fmt(r.fair_odd)}${r.fonte ? ` · ${r.fonte === 'Betfair Exchange' ? 'preço da Betfair' : 'média das casas'}, sem margem` : ''}</div></div>${ring(r.p)}</div>
+    ${[...R].sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((r, i, A) => `${i && A[i - 1].kickoff.slice(0, 10) === r.kickoff.slice(0, 10) ? '' : dayHead(r.kickoff.slice(0, 10), A.filter(x => x.kickoff.slice(0, 10) === r.kickoff.slice(0, 10)).length, ['aposta', 'apostas'])}<article class="tip compact${openTips.has('r|' + r.game_id + r.sel) ? ' open' : ''}">
+      <div class="trow" role="button" tabindex="0" aria-expanded="${openTips.has('r|' + r.game_id + r.sel)}" data-tip="${esc('r|' + r.game_id + r.sel)}">
+        <span class="t"><b>${hm(r.kickoff)}</b><small>${flag(r.league, 12)}</small></span>
+        <span class="teams"><b>${esc(r.home)}</b><b>${esc(r.away)}</b></span>
+        ${pickBtn(r.label, r.p, r.min_odd, false)}</div>
+      <div class="tbody">
+      <p class="tctx">${esc(r.market)} · ${esc(r.league)} · justa ${fmt(r.fair_odd)}${r.fonte ? ` (${r.fonte === 'Betfair Exchange' ? 'Betfair' : 'média das casas'}, sem margem)` : ''}</p>
       <p class="why">${r.valor ? `<b style="color:var(--lime)">Valor confirmado:</b> a ${esc(r.best_book)} paga ${fmt(r.best_odd)}, ${fmt(r.edge * 100, 1)}% acima do justo.`
-        : r.best_odd ? `Hoje a melhor casa que vejo (${esc(r.best_book)}) paga ${fmt(r.best_odd)}: ainda abaixo do mínimo. Vê se a 22bet ou a Betclic pagam ${fmt(r.min_odd)} ou mais.`
+        : r.best_odd ? `A melhor casa que vejo (${esc(r.best_book)}) paga ${fmt(r.best_odd)}, abaixo do mínimo. Vê se a 22bet ou a Betclic pagam ${fmt(r.min_odd)} ou mais.`
         : 'Sem odds das casas que acompanho: vê se a 22bet ou a Betclic pagam o mínimo.'}
-        Stake sugerido: ${eur(bank() * Math.min(0.01, r.stake / 100))}.</p>
-      <div class="foot"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd?" data-chk="${esc(r.game_id)}" data-sel="${esc(r.sel)}" data-p="${r.p}" aria-label="Odd da tua casa em ${esc(r.label)}">
-        <span class="grow"></span><button class="btn ghost small" data-game="${esc(r.game_id)}">Ver jogo</button>
-        <button class="btn ghost small" data-add="${esc(r.game_id)}" data-sel="${esc(r.sel)}">+ Boletim</button></div>
-      <p class="meta chkout" data-out="${esc(r.game_id + '|' + r.sel)}" style="margin:8px 0 0"></p></article>`).join('')}`;
+        Valor sugerido: ${eur(bank() * Math.min(0.01, r.stake / 100))}.</p>
+      <div class="tact"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(r.game_id)}" data-sel="${esc(r.sel)}" data-p="${r.p}" aria-label="Odd da tua casa em ${esc(r.label)}">
+        <button class="btn primary" data-bet="${esc(r.game_id)}" data-sel="${esc(r.sel)}">Registar</button><span class="meta chkout"></span></div>
+      <div class="foot"><span class="grow"></span><button class="btn ghost small" data-game="${esc(r.game_id)}">Ver jogo</button>
+        <button class="btn ghost small" data-add="${esc(r.game_id)}" data-sel="${esc(r.sel)}">+ Boletim</button></div></div></article>`).join('')}`;
 }
 function alertas(now) {
   const al = data.games.filter(g => g.alerta && new Date(g.kickoff) > now).slice(0, 3);
@@ -879,9 +898,10 @@ function renderHoje() {
       ${n ? dayRings(tips) : ''}</div>
     ${n ? `<div class="daybar"><div><b>${pc(expectedHits / n)}</b><span>acerto</span></div>
       <div><b>${eur(stakeSum)}</b><span>a apostar</span></div>
-      <div><b>+${eur(potential)}</b><span>se ganhar tudo</span></div></div>` : ''}</div>
+      <div><b>+${eur(potential)}</b><span>se acertar</span></div>
+      ${(() => { const used = todayBets.reduce((a, b) => a + b.stake, 0), lim = bank() * DAY_LIMIT; return `<div class="${used >= lim ? 'full' : ''}"><b>${eur(Math.max(0, lim - used))}</b><span>${used >= lim ? 'limite atingido' : 'livre hoje'}</span><i><em style="width:${Math.min(1, used / lim) * 100}%"></em></i></div>`; })()}</div>` : ''}</div>
     ${data.gerado && now - new Date(data.gerado) > 2 * 36e5 ? `<div class="note warn"><b>Análise atrasada:</b> a última leitura da nuvem foi ${dayLabel(data.gerado).toLowerCase()} às ${hm(data.gerado)}. Odds, onzes e jogos ao vivo podem estar desatualizados.</div>` : ''}
-    ${disciplina()}
+    ${disciplina(!n)}
     ${hojeTabs(tips, now)}
 `;
   motion($('#hoje'));
@@ -925,8 +945,8 @@ function raspadinhas(sel, byId) {
   const d = sel.dia && dupla140(sel.dia, Date.now());
   if (!sel.boletins || !sel.boletins.length) return d ? duplaCard(d) : '';
   const leg = o => { const g = byId[o.game_id] || o.jogo;
-    return `<div class="leg"><span><b>${esc(o.label)}</b>${o.revisao ? ' <span class="conf" style="color:var(--amber)">em revisão</span>' : ''}</span><small>${esc(g.home)} – ${esc(g.away)} · ${hm(g.kickoff)}${path22(o) ? `<br>22bet: ${esc(path22(o))}` : ''}</small>
-      <span class="p">${pc(o.p)}<br>${confDots(o.conf)}</span></div>`; };
+    return `<div class="leg2"><span class="t"><b>${hm(g.kickoff)}</b><small>${flag(g.league, 12)}</small></span><span class="teams"><b>${esc(g.home)}</b><b>${esc(g.away)}</b>${o.revisao ? '<em class="rev">em revisão</em>' : ''}</span>
+      ${pickBtn(o.label, o.p, o.min_odd, false)}</div>`; };
   return `${sel.boletins.map((b, bi) => `<div class="slip"><div class="slip-h"><div><span class="eyebrow" style="margin:0">${b.pernas.length} jogos</span><br><b>${esc(b.nome)}</b></div>
       <div style="text-align:right"><span class="big">${pc(b.p)}</span><br><span class="eyebrow" style="margin:0">acertar tudo</span></div></div>
       <p class="casa">${needs22(b.pernas) ? 'Faz este boletim na <b>22bet</b>: a Betclic não tem cartões.' : 'Faz este boletim na <b>22bet</b> ou na <b>Betclic</b>: as duas têm todos os mercados.'}</p>
@@ -988,15 +1008,17 @@ const pickBtn = (label, p, minOdd, rec) => `<span class="pickbtn${rec ? ' rec' :
 let openTips = null;  // apostas abertas no Hoje (a próxima abre sozinha da 1.ª vez)
 function tipCard(p, g, now, lead) {
   const started = new Date(g.kickoff) <= now, key = g.id + '|' + p.sel;
-  if (!openTips) openTips = new Set(lead ? [key] : []);
+  openTips = openTips || new Set();
+  if (lead && !openTips.leadDone) { openTips.leadDone = true; openTips.add(key); }  // a próxima abre sozinha uma vez
   const open = openTips.has(key), L = started && liveLeg({ sel: p.sel, div: g.div, date: g.date, home: g.home, label: p.label });
   return `<article class="tip compact ${started ? 'live' : ''}${lead ? ' lead' : ''}${open ? ' open' : ''}">
     <div class="trow" role="button" tabindex="0" aria-expanded="${open}" data-tip="${esc(key)}">
-      <span class="t">${started ? (liveBadge(g) || 'já começou') : `<b>${hm(g.kickoff)}</b><small>${dayLabel(g.kickoff) === 'Hoje' ? '' : esc(dayLabel(g.kickoff)) + ' · '}${flag(g.league, 12)}</small>`}</span>
-      <span class="teams"><b>${esc(g.home)}</b><b>${esc(g.away)}</b></span>
+      <span class="t">${started ? (g.live ? `<span class="lvmin${g.live.estado === 'post' ? ' fim' : ''}">${g.live.estado === 'post' ? 'Fim' : `<i></i>${esc(g.live.fase === 'STATUS_HALFTIME' ? 'Int.' : g.live.minuto || '')}`}</span>` : '<small>a começar</small>')
+        : `<b>${hm(g.kickoff)}</b><small>${dayLabel(g.kickoff) === 'Hoje' ? '' : esc(dayLabel(g.kickoff)) + ' · '}${flag(g.league, 12)}</small>`}</span>
+      <span class="teams">${g.live ? `<b class="sc"><span>${esc(g.home)}</span><em>${g.live.hg}</em></b><b class="sc"><span>${esc(g.away)}</span><em>${g.live.ag}</em></b>` : `<b>${esc(g.home)}</b><b>${esc(g.away)}</b>`}</span>
       ${pickBtn(p.label, p.p, p.min_odd, !isBet(g, p.sel))}
     </div>
-    ${L ? `<div class="lvnote ${L.cls}" style="font-weight:600;margin:8px 0 0">${esc(L.note)}</div>` : ''}
+    ${L ? `<div class="lvnote ${/^a ganhar/.test(L.note) ? 'won' : /^a perder/.test(L.note) ? 'lost' : L.cls}" style="font-weight:600;margin:8px 0 0">${esc(L.note)}</div>` : ''}
     <div class="tbody">
     <p class="tctx">${esc(p.titulo)} · ${esc(g.league)} · justa ${fmt(p.fair_odd || 1 / p.p)}${path22(p) ? ` · 22bet › ${esc(path22(p))}${needs22([p]) ? ' (só 22bet)' : ''}` : ''}</p>
     <div class="tact">${started || isBet(g, p.sel) ? '' : `<input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(p.sel)}" data-p="${p.p}" data-label="${esc(p.label)}" data-market="${esc(p.market || '')}" aria-label="Odd que a tua casa dá em ${esc(p.label)}">`}
