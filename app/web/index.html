@@ -841,6 +841,36 @@ function disciplina(line = true) {
     <b>${pctUsed >= 1 ? `${eur(used)} <small>apostados</small>` : `${eur(limit - used)} <small>de ${eur(limit)}</small>`}</b>
     <i><em style="width:${pctUsed * 100}%;background:${pctUsed >= 1 ? 'var(--amber)' : 'var(--lime)'}"></em></i></div>${chaseNote}`;
 }
+// Odd 1,50+ (acerto 64–68%): só os mercados que no teste acertaram acima do prometido nesta faixa e se confirmaram
+// de uma época para a outra (especialista_150.py): amarelos «mais de», amarelos da casa «menos de», casa marca
+const SPEC150 = { 'y+': 'Amarelos: mais de', 'hy-': 'Amarelos da casa: menos de', 'hs': 'Casa marca' };
+function odd150(now) {
+  const out = [];
+  for (const g of data.games) {
+    if (g.taca || new Date(g.kickoff) <= now || !g.kickoff.startsWith(data.selecao.dia)) continue;
+    const c = ladSels(g).filter(x => SPEC150[fam(x)] && x.p_est >= 0.64 && x.min_odd_est >= 1.50).sort((a, b) => b.p_est - a.p_est)[0];
+    if (c) out.push({ ...c, g });
+  }
+  return out.sort((a, b) => b.p_est - a.p_est).slice(0, 6);
+}
+function odd150Block(now) {
+  const L = odd150(now), V = (data.risco || []).filter(r => r.valor && new Date(r.kickoff) > now);
+  openTips = openTips || new Set();
+  const row = (k, g, label, p, mo, body) => `<article class="tip compact${openTips.has(k) ? ' open' : ''}">
+      <div class="trow" role="button" tabindex="0" aria-expanded="${openTips.has(k)}" data-tip="${esc(k)}">${timeCell(g)}${teamsCell(g)}${pickBtn(label, p, mo, false)}</div>
+      <div class="tbody">${body}</div></article>`;
+  const act = (gid, sel, p, label) => `<div class="tact"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(gid)}" data-sel="${esc(sel)}" data-p="${p}" data-label="${esc(label)}" aria-label="Odd da tua casa em ${esc(label)}">
+      <button class="btn primary" data-bet="${esc(gid)}" data-sel="${esc(sel)}">Registar</button><span class="meta chkout"></span></div>
+      <div class="foot"><span class="grow"></span><button class="btn ghost small" data-game="${esc(gid)}">Ver jogo</button><button class="btn ghost small" data-add="${esc(gid)}" data-sel="${esc(sel)}">+ Boletim</button></div>`;
+  return howto('Odds de 1,50 a 1,60 só nos 3 mercados em que sou mais fiável nesta faixa: amarelos «mais de», amarelos da equipa da casa «menos de» e «casa marca». No teste de 2025/26 e 2026/27 acertaram acima do que prometiam (entrando à odd mínima: +3,6%, +2,6% e +0,5% por aposta). Acertam cerca de 2 em cada 3: aposta menos em cada uma.', 'Porquê estes mercados')
+    + (V.length ? `<h3 class="section-title" style="font-size:19px;margin-top:14px">Valor confirmado nas casas</h3><p class="meta" style="margin:0 0 4px">Odds reais acima do preço justo: as melhores oportunidades do dia.</p>`
+      + V.map(r => row('v|' + r.game_id + r.sel, { ...r, league: r.league }, r.label, r.p, r.min_odd,
+        `<p class="tctx">${esc(r.market)} · a ${esc(r.best_book)} paga ${fmt(r.best_odd)}, ${fmt(r.edge * 100, 1)}% acima do justo (${fmt(r.fair_odd)})</p>${act(r.game_id, r.sel, r.p, r.label)}`)).join('') : '')
+    + (L.length ? `<h3 class="section-title" style="font-size:19px;margin-top:14px">Especialidade 1,50+</h3>`
+      + L.map(x => row('s|' + x.g.id + x.sel, x.g, x.label, x.p_est, x.min_odd_est,
+        `<p class="tctx">${esc(SPEC150[fam(x)])} · ${esc(x.g.league)} · acerto ${pc(x.p_est)} · entra com ${fmt(x.min_odd_est)} ou mais</p>${act(x.g.id, x.sel, x.p_est, x.label)}`)).join('')
+      : '<div class="note">Hoje não há linhas destes mercados entre 1,45 e 1,60.</div>');
+}
 function riscoBlock() {
   const R = data.risco || [];
   if (!R.length) return '';
@@ -878,7 +908,7 @@ let hojeTab = store.get('hojeTab', 'apostas');
 function hojeTabs(tips, now) {
   const nLive = data.games.filter(g => g.live && g.live.estado === 'in').length, nAl = data.games.filter(g => g.alerta && new Date(g.kickoff) > now).slice(0, 3).length;
   const byKo = (x, y) => x.g.kickoff.localeCompare(y.g.kickoff), later = tips.filter(t => new Date(t.g.kickoff) > now).sort(byKo), started = tips.filter(t => new Date(t.g.kickoff) <= now).sort(byKo);
-  const tabs = [['apostas', 'Apostas do dia', tips.length], ['multiplas', 'Múltiplas', (data.selecao.boletins || []).length + (data.selecao.dia && dupla140(data.selecao.dia, now) ? 1 : 0)], ['risco', 'Maior risco', (data.risco || []).length], ['aovivo', 'Ao vivo', nLive], ['atencao', 'Atenção', nAl]]
+  const tabs = [['apostas', 'Apostas do dia', tips.length], ['odd150', 'Odd 1,50+', odd150(now).length + (data.risco || []).filter(r => r.valor && new Date(r.kickoff) > now).length], ['multiplas', 'Múltiplas', (data.selecao.boletins || []).length + (data.selecao.dia && dupla140(data.selecao.dia, now) ? 1 : 0)], ['risco', 'Maior risco', (data.risco || []).length], ['aovivo', 'Ao vivo', nLive], ['atencao', 'Atenção', nAl]]
     .filter(([k, , n]) => k === 'apostas' || n);
   if (!tabs.some(([k]) => k === hojeTab)) hojeTab = 'apostas';
   const body = {
@@ -887,7 +917,7 @@ function hojeTabs(tips, now) {
       + later.map(({ p, g }, i) => tipCard(p, g, now, i === 0)).join('') + (started.length ? `<h3 class="section-title" style="font-size:18px;margin-top:22px">Já a decorrer ou terminadas</h3>${started.map(({ p, g }) => tipCard(p, g, now)).join('')}` : ''),
     multiplas: () => howto('Juntar apostas multiplica a odd, mas também o risco. O número grande é a probabilidade de acertar tudo. Uso só as apostas mais seguras do dia, uma por jogo.')
       + (raspadinhas(data.selecao, Object.fromEntries(data.games.map(g => [g.id, g]))) || '<div class="note">Hoje não há múltiplas com confiança suficiente.</div>'),
-    risco: riscoBlock, aovivo: aoVivo, atencao: () => alertas(now),
+    risco: riscoBlock, odd150: () => odd150Block(now), aovivo: aoVivo, atencao: () => alertas(now),
   }[hojeTab]();
   return `<div class="seg hojetabs" role="tablist">${tabs.map(([k, t, n]) => `<button role="tab" data-htab="${k}" aria-pressed="${k === hojeTab}">${t} <span class="tn">${n}</span></button>`).join('')}</div>${body}`;
 }
