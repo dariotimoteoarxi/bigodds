@@ -528,6 +528,28 @@
   .sp-clover { filter: none; } .sp-ring { border-color: rgba(238, 242, 248, .12); border-top-color: var(--ink); }
   .note { background: rgba(238, 242, 248, .05); } .note b { color: var(--ink); }
   .tip .bet b, .gpick b { letter-spacing: -.005em; }
+  /* linha compacta: hora · equipas empilhadas · botão da aposta (o mesmo nos Jogos e no Hoje) */
+  .pickbtn { display: grid; align-content: center; gap: 2px; min-height: 52px; padding: 7px 10px; border-radius: 12px; background: var(--raised);
+    border: 1px solid var(--line); text-align: left; min-width: 0; }
+  .pickbtn small { font-size: 12px; line-height: 1.2; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pickbtn .pv { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .pickbtn b { font: 700 18px/1 var(--serif); font-variant-numeric: tabular-nums; color: var(--ink); }
+  .pickbtn em { font: 600 13px var(--serif); font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pickbtn.rec { background: var(--ink); border-color: var(--ink); } .pickbtn.rec small { color: #3B4A66; } .pickbtn.rec b { color: var(--bg); } .pickbtn.rec em { color: #3B4A66; }
+  .pickbtn.none { background: none; border-style: dashed; } .pickbtn.none small { color: var(--faint); }
+  .row { grid-template-columns: 50px minmax(0, 1fr) 132px; gap: 12px; padding: 10px 2px; }
+  .row .t b, .trow .t b { display: block; font: 700 16px var(--serif); font-variant-numeric: tabular-nums; color: var(--ink); }
+  .row .t small, .trow .t small { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 11px; color: var(--faint); }
+  .row .teams, .trow .teams { display: grid; gap: 3px; min-width: 0; font-weight: 600; }
+  .row .teams b, .trow .teams b { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tip.compact { padding: 12px 14px; margin: 8px 0; }
+  .trow { display: grid; grid-template-columns: 50px minmax(0, 1fr) 140px; gap: 12px; align-items: center; cursor: pointer; }
+  .trow:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: 8px; }
+  .tip.compact .tbody { display: none; } .tip.compact.open .tbody { display: block; border-top: 1px solid var(--line-soft); margin-top: 12px; padding-top: 4px; }
+  .tip.compact.open .pickbtn.rec { box-shadow: 0 0 0 2px var(--focus); }
+  .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .tip.compact .foot { border-top: 0; padding-top: 0; }
+  .tip.compact.live { opacity: .7; }
   /* tipografia de transmissão desportiva: Archivo no texto, Archivo Narrow nos títulos e números (alinhados) */
   body { font-size: 15px; line-height: 1.45; }
   h1 { font: 700 30px/1.08 var(--serif); letter-spacing: -.005em; }
@@ -792,7 +814,7 @@ function alertas(now) {
 let hojeTab = store.get('hojeTab', 'apostas');
 function hojeTabs(tips, now) {
   const nLive = data.games.filter(g => g.live && g.live.estado === 'in').length, nAl = data.games.filter(g => g.alerta && new Date(g.kickoff) > now).slice(0, 3).length;
-  const later = tips.filter(t => new Date(t.g.kickoff) > now), started = tips.filter(t => new Date(t.g.kickoff) <= now);
+  const byKo = (x, y) => x.g.kickoff.localeCompare(y.g.kickoff), later = tips.filter(t => new Date(t.g.kickoff) > now).sort(byKo), started = tips.filter(t => new Date(t.g.kickoff) <= now).sort(byKo);
   const tabs = [['apostas', 'Apostas do dia', tips.length], ['multiplas', 'Múltiplas', (data.selecao.boletins || []).length + (data.selecao.dia && dupla140(data.selecao.dia, now) ? 1 : 0)], ['risco', 'Maior risco', (data.risco || []).length], ['aovivo', 'Ao vivo', nLive], ['atencao', 'Atenção', nAl]]
     .filter(([k, , n]) => k === 'apostas' || n);
   if (!tabs.some(([k]) => k === hojeTab)) hojeTab = 'apostas';
@@ -932,28 +954,40 @@ function daySheet() {
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-dayreg]')) daySheet(); });
 const isBet = (g, sel) => (allBets || []).some(b => b.sel === sel && b.home === g.home && b.date === g.date);
+// botão da aposta (como o botão de odd das apps de apostas): mercado, acerto e odd mínima num só toque
+const pickBtn = (label, p, minOdd, rec) => `<span class="pickbtn${rec ? ' rec' : ''}"><small>${esc(label)}</small><span class="pv"><b>${pc(p)}</b>${minOdd ? `<em>${fmt(Math.max(ODD_FLOOR, minOdd))}+</em>` : ''}</span></span>`;
+let openTips = null;  // apostas abertas no Hoje (a próxima abre sozinha da 1.ª vez)
 function tipCard(p, g, now, lead) {
-  const started = new Date(g.kickoff) <= now;
-  return `<article class="tip ${started ? 'live' : ''}${lead ? ' lead' : ''}">
-    <div class="when"><b>${dayLabel(g.kickoff)}</b> ${hm(g.kickoff)}<span class="dot"></span>${esc(g.league)}${started ? '<span class="dot"></span>' + (liveBadge(g) || 'já começou') : ''}</div>
-    ${(() => { const L = started && liveLeg({ sel: p.sel, div: g.div, date: g.date, home: g.home, label: p.label }); return L ? `<div class="lvnote ${L.cls}" style="font-weight:600;margin:-2px 0 6px">${esc(L.note)}</div>` : ''; })()}
-    <div class="match">${esc(g.home)} – ${esc(g.away)}</div>
-    <div class="core"><div class="bet"><small>${esc(p.titulo)}</small><b>${esc(p.label)}</b>
-      <div class="minodd"><span>entra com</span> ${fmt(Math.max(ODD_FLOOR, p.min_odd))}+</div>
-      <div class="fairodd">Justa ${fmt(p.fair_odd || 1 / p.p)}${path22(p) ? ` · 22bet › ${esc(path22(p))}${needs22([p]) ? ' (só 22bet)' : ''}` : ''}</div></div>${ring(p.p)}</div>
+  const started = new Date(g.kickoff) <= now, key = g.id + '|' + p.sel;
+  if (!openTips) openTips = new Set(lead ? [key] : []);
+  const open = openTips.has(key), L = started && liveLeg({ sel: p.sel, div: g.div, date: g.date, home: g.home, label: p.label });
+  return `<article class="tip compact ${started ? 'live' : ''}${lead ? ' lead' : ''}${open ? ' open' : ''}">
+    <div class="trow" role="button" tabindex="0" aria-expanded="${open}" data-tip="${esc(key)}">
+      <span class="t">${started ? (liveBadge(g) || 'já começou') : `<b>${hm(g.kickoff)}</b><small>${dayLabel(g.kickoff) === 'Hoje' ? '' : esc(dayLabel(g.kickoff)) + ' · '}${flag(g.league, 12)}</small>`}</span>
+      <span class="teams"><b>${esc(g.home)}</b><b>${esc(g.away)}</b></span>
+      ${pickBtn(p.label, p.p, p.min_odd, !isBet(g, p.sel))}
+    </div>
+    ${L ? `<div class="lvnote ${L.cls}" style="font-weight:600;margin:8px 0 0">${esc(L.note)}</div>` : ''}
+    <div class="tbody">
+    <p class="tctx">${esc(p.titulo)} · ${esc(g.league)} · justa ${fmt(p.fair_odd || 1 / p.p)}${path22(p) ? ` · 22bet › ${esc(path22(p))}${needs22([p]) ? ' (só 22bet)' : ''}` : ''}</p>
+    <div class="tact">${started || isBet(g, p.sel) ? '' : `<input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(p.sel)}" data-p="${p.p}" data-label="${esc(p.label)}" data-market="${esc(p.market || '')}" aria-label="Odd que a tua casa dá em ${esc(p.label)}">`}
+      ${isBet(g, p.sel) ? '<button class="btn ghost" disabled>Registada</button>' : `<button class="btn primary" data-bet="${esc(g.id)}" data-sel="${esc(p.sel)}" ${finished(g) ? 'disabled' : ''}>Registar</button>`}
+      <span class="meta chkout"></span></div>
     ${(() => { const h = !started && line140(g, p); return h ? `<div class="hi140"><span>Odd mais alta</span><b>${esc(h.label)}</b><em>${pc(h.p_est)} · entra com ${fmt(h.min_odd_est)}</em></div>` : ''; })()}
     ${p.revisao ? `<div class="note warn"><b>Em revisão:</b> ${esc(p.revisao)}</div>` : ''}
     ${g.onzes && g.onzes.atencao ? onzesNote(g) : ''}
     <details class="why-d"><summary>Porquê</summary><p class="why">${esc(p.texto)}</p><p class="risk">${esc(p.risco)}</p>
       ${g.nota ? `<div class="note"><b>Notícias:</b> ${esc(g.nota)}</div>` : ''}${g.onzes && !g.onzes.atencao ? onzesNote(g) : ''}</details>
-    <div class="tact">${started || isBet(g, p.sel) ? '' : `<input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(p.sel)}" data-p="${p.p}" data-label="${esc(p.label)}" data-market="${esc(p.market || '')}" aria-label="Odd que a tua casa dá em ${esc(p.label)}">`}
-      ${isBet(g, p.sel) ? '<button class="btn ghost" disabled>Registada</button>' : `<button class="btn primary" data-bet="${esc(g.id)}" data-sel="${esc(p.sel)}" ${finished(g) ? 'disabled' : ''}>Registar</button>`}
-      <span class="meta chkout"></span></div>
     <div class="foot">${confDots(p.confianca)}<span class="grow"></span>
       <button class="btn ghost small" data-game="${esc(g.id)}">Ver jogo</button>
       <button class="btn ghost small" data-add="${esc(g.id)}" data-sel="${esc(p.sel)}" ${finished(g) ? 'disabled' : ''}>+ Boletim</button></div>
+    </div>
   </article>`;
 }
+const toggleTip = r => { const k = r.dataset.tip, a = r.closest('.tip'), on = !openTips.has(k);
+  on ? openTips.add(k) : openTips.delete(k); a.classList.toggle('open', on); r.setAttribute('aria-expanded', on); };
+document.addEventListener('click', e => { const r = e.target.closest('[data-tip]'); if (r) toggleTip(r); });
+document.addEventListener('keydown', e => { const r = e.target.closest('[data-tip]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleTip(r); } });
 
 /* ---------- JOGOS ---------- */
 const ODD_FLOOR = 1.20, ODD_PREF = 1.30;  // regra do utilizador: nada abaixo de 1,20; de preferência 1,30 ou mais
@@ -966,11 +1000,10 @@ function dayHead(k, n, noun = ['jogo', 'jogos']) {
   return `<div class="day ${k === today ? 'today' : ''}" role="heading" aria-level="3">${rel ? `<span class="rel">${rel}</span>` : ''}<span>${d.replace(/^./, c => c.toUpperCase())}</span><span class="n">${n} ${n === 1 ? noun[0] : noun[1]}</span></div>`;
 }
 function gameRow(g) {
-  const pk = pickOf(g.id), ts = pk ? { label: pk.label, p_est: pk.p, conf: pk.conf } : topSel(g);
-  return `<button class="row" data-game="${esc(g.id)}"><span class="t">${hm(g.kickoff)}<small title="${esc(g.league)}">${flag(g.league, 14)}</small></span>
-      <span class="teams">${esc(g.home)} – ${esc(g.away)}${g.live ? '<br>' + liveBadge(g) : ''}<small>${ts ? `${esc(ts.label)} · ${pc(ts.p_est)}` : 'Sem odds'}</small></span>
-      <span class="side">${pk ? '<span class="tag aconselhada">Aconselhada</span>' : ts ? confDots(ts.conf) : ''}
-        ${ts ? `<span class="meter ${ts.conf}"><i style="width:${ts.p_est * 100}%"></i></span>` : ''}</span></button>`;
+  const pk = pickOf(g.id), ts = pk ? { label: pk.label, p_est: pk.p, conf: pk.conf, min_odd_est: pk.min_odd } : topSel(g);
+  return `<button class="row" data-game="${esc(g.id)}"><span class="t"><b>${hm(g.kickoff)}</b><small title="${esc(g.league)}">${flag(g.league, 12)}</small></span>
+      <span class="teams"><b>${esc(g.home)}</b><b>${esc(g.away)}</b>${g.live ? liveBadge(g) : ''}</span>
+      ${ts ? pickBtn(ts.label, ts.p_est, ts.min_odd_est, !!pk) : '<span class="pickbtn none"><small>Sem odds</small></span>'}</button>`;
 }
 
 /* ---------- CALENDÁRIO ---------- */
