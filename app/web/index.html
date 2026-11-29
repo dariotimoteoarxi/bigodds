@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #0B111D; --surface: #121A2A; --raised: #1A2438; --line: #283550; --line-soft: #1C2740;
@@ -18,7 +18,7 @@
     --lead: #1F2C46; --lead-line: #34466B; --tint: #152139; --focus: #8FB0E8;
     --lime: #57D49A; --lime-soft: rgba(87, 212, 154, .12); --green: #3A5688;
     --amber: #F2B632; --red: #EE7468; --blue: #AFC3E6;
-    --serif: "Fraunces", Georgia, serif; --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --serif: "Archivo Narrow", "Arial Narrow", system-ui, sans-serif; --sans: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
     --r: 20px; --r-sm: 12px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -294,7 +294,7 @@
   }
 
   /* ===== camada futurista: aurora, vidro, movimento ===== */
-  :root { --tech: "Space Grotesk", var(--sans); --glass: rgba(18, 26, 42, .62); --glass-line: rgba(87, 212, 154, .14); --ease: cubic-bezier(.22, 1, .36, 1); --spring: cubic-bezier(.34, 1.36, .64, 1); }
+  :root { --tech: "Archivo Narrow", var(--sans); --glass: rgba(18, 26, 42, .62); --glass-line: rgba(87, 212, 154, .14); --ease: cubic-bezier(.22, 1, .36, 1); --spring: cubic-bezier(.34, 1.36, .64, 1); }
   body { background: #0B111D; }
   body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .05; mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
@@ -412,9 +412,9 @@
   .liveread { margin: 10px 0 0; font-size: 13px; color: var(--muted); } .liveread b { color: var(--ink); font-weight: 600; }
   .slip .casa { margin: 4px 0 6px; font-size: 13px; color: var(--muted); } .slip .casa b { color: var(--lime); font-weight: 600; }
   .fairodd { margin-top: 6px; font: 500 12px var(--tech); color: var(--faint); }
-  .hi140 { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, .045); font-size: 13px; color: var(--muted); }
-  .hi140 span { font: 600 11px var(--tech); letter-spacing: .04em; color: var(--faint); }
-  .hi140 b { color: var(--ink); }
+  .hi140 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(238, 242, 248, .045); font-size: 14px; }
+  .hi140 span { grid-column: 1 / -1; font-size: 12px; color: var(--faint); }
+  .hi140 b { color: var(--ink); font-weight: 600; } .hi140 em { font-style: normal; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .valchk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 2px; } .valchk .oddchk { width: 118px; }
   .cv .cvt { margin: 14px 0 4px; font: 600 11px var(--tech); color: var(--faint); }
   .lad { display: grid; grid-template-columns: minmax(0, 1fr) 40px 70px 72px; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
@@ -528,6 +528,17 @@
   .sp-clover { filter: none; } .sp-ring { border-color: rgba(238, 242, 248, .12); border-top-color: var(--ink); }
   .note { background: rgba(238, 242, 248, .05); } .note b { color: var(--ink); }
   .tip .bet b, .gpick b { letter-spacing: -.005em; }
+  /* tipografia de transmissão desportiva: Archivo no texto, Archivo Narrow nos títulos e números (alinhados) */
+  body { font-size: 15px; line-height: 1.45; }
+  h1 { font: 700 30px/1.08 var(--serif); letter-spacing: -.005em; }
+  .sheet h2 { font: 700 26px/1.1 var(--serif); letter-spacing: 0; }
+  .tip .match { font: 700 21px/1.15 var(--serif); margin: 4px 0 12px; }
+  .section-title, .slip-h b, .empty h3, .day { font-family: var(--serif); font-weight: 700; }
+  .tip .bet b { font: 700 20px/1.2 var(--sans); }
+  .ring .val b, .daybar b, .kpi b, .slip-h .big, .opt .pc, .orb-mid b, .forecast b, .plab b, .cmp .v, .refbox .r b, .livebox .sc, .minodd, .conf, .leg .p, .expect b { font-variant-numeric: tabular-nums; }
+  .eyebrow { font: 500 13px var(--sans); color: var(--muted); letter-spacing: 0; }
+  .lede { font-size: 15px; }
+  .tip { padding: 18px; } .tip .bet small { font-size: 13px; letter-spacing: 0; }
   .press { margin: 12px 0 10px; text-align: left; } .press svg { display: block; width: 100%; height: 64px; }
   .press-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 13px; margin-bottom: 6px; }
   .press-h span { color: var(--muted); } .press-h b { font-weight: 600; text-align: right; }
@@ -719,9 +730,6 @@ setInterval(() => document.querySelectorAll('.chip-live[data-kickoff]').forEach(
 
 /* movimento: entradas em cascata, números a contar, brilho que segue o dedo/rato */
 function motion(root) {
-  root.querySelectorAll('.tip, .slip, .kpi, .chart, .mkt, .row, .daybar, .forecast, .ticket, .orb-wrap').forEach((el, i) => {
-    el.classList.add('reveal'); el.style.setProperty('--d', Math.min(i, 8) * 0.06 + 's');
-  });
   root.querySelectorAll('[data-count]').forEach(el => {
     const to = +el.dataset.count, t0 = performance.now();
     const step = t => { const k = Math.min(1, (t - t0) / 1100), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e) + '%'; if (k < 1) requestAnimationFrame(step); };
@@ -932,8 +940,8 @@ function tipCard(p, g, now, lead) {
     <div class="match">${esc(g.home)} – ${esc(g.away)}</div>
     <div class="core"><div class="bet"><small>${esc(p.titulo)}</small><b>${esc(p.label)}</b>
       <div class="minodd"><span>entra com</span> ${fmt(Math.max(ODD_FLOOR, p.min_odd))}+</div>
-      <div class="fairodd">odd justa ${fmt(p.fair_odd || 1 / p.p)}</div>${path22(p) ? `<div class="fairodd">22bet › ${esc(path22(p))}${needs22([p]) ? ' · só na 22bet' : ' · também na Betclic'}</div>` : ''}</div>${ring(p.p)}</div>
-    ${(() => { const h = !started && line140(g, p); return h ? `<div class="hi140"><span>Para odd 1,40+</span> <b>${esc(h.label)}</b> · ${pc(h.p_est)} · entra com ${fmt(h.min_odd_est)}</div>` : ''; })()}
+      <div class="fairodd">Justa ${fmt(p.fair_odd || 1 / p.p)}${path22(p) ? ` · 22bet › ${esc(path22(p))}${needs22([p]) ? ' (só 22bet)' : ''}` : ''}</div></div>${ring(p.p)}</div>
+    ${(() => { const h = !started && line140(g, p); return h ? `<div class="hi140"><span>Odd mais alta</span><b>${esc(h.label)}</b><em>${pc(h.p_est)} · entra com ${fmt(h.min_odd_est)}</em></div>` : ''; })()}
     ${p.revisao ? `<div class="note warn"><b>Em revisão:</b> ${esc(p.revisao)}</div>` : ''}
     ${g.onzes && g.onzes.atencao ? onzesNote(g) : ''}
     <details class="why-d"><summary>Porquê</summary><p class="why">${esc(p.texto)}</p><p class="risk">${esc(p.risco)}</p>
