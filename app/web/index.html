@@ -390,6 +390,9 @@
   .liveread { margin: 10px 0 0; font-size: 13px; color: var(--muted); } .liveread b { color: var(--ink); font-weight: 600; }
   .slip .casa { margin: 4px 0 6px; font-size: 13px; color: var(--muted); } .slip .casa b { color: var(--lime); font-weight: 600; }
   .fairodd { margin-top: 6px; font: 500 12px var(--tech); color: var(--faint); }
+  .hi140 { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--raised); font-size: 13px; color: var(--muted); }
+  .hi140 span { font: 600 11px var(--tech); text-transform: uppercase; letter-spacing: .04em; color: var(--faint); }
+  .hi140 b { color: var(--ink); }
   .valchk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 2px; } .valchk .oddchk { width: 118px; }
   .cv .cvt { margin: 14px 0 4px; font: 600 11px var(--tech); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
   .lad { display: grid; grid-template-columns: minmax(0, 1fr) 40px 70px 72px; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
@@ -541,6 +544,10 @@ const ladSels = g => (g.especialista || []).flatMap(o => (o.linhas || [[o.line, 
   const k = o.key.replace(/[\d.]+$/, ''), multi = !!o.linhas;
   return { sel: 'esp:' + (multi ? k + ln : o.key), label: multi ? lineLabel(k, ln, g) : o.label, market: o.family, short: o.family, p_est: p, conf: confOf(p), min_odd_est: +(1.02 / p).toFixed(2), best_odd: null };
 }));
+// linha de odd mais alta: a mais provável que ainda pede 1,40+ (fora os mercados que falharam)
+const line140 = (g, p) => ladSels(g).filter(x => x.sel !== p.sel && x.p_est >= 0.70 && x.min_odd_est >= 1.40
+    && !/^esp:(ht\+|g2\+)/.test(x.sel) && !(g.taca && /^esp:y-/.test(x.sel)))
+  .sort((a, b) => b.p_est - a.p_est)[0];
 const allSels = g => { const es = espSels(g), seen = new Set(es.map(x => x.sel));
   return es.concat(ladSels(g).filter(x => !seen.has(x.sel) && seen.add(x.sel)), g.markets.flatMap(m => m.selections.map(s => ({ ...s, line: m.line })))); };
 const pickOf = id => data.selecao.apostas.find(p => p.game_id === id);
@@ -705,7 +712,7 @@ let hojeTab = store.get('hojeTab', 'apostas');
 function hojeTabs(tips, now) {
   const nLive = data.games.filter(g => g.live && g.live.estado === 'in').length, nAl = data.games.filter(g => g.alerta && new Date(g.kickoff) > now).slice(0, 3).length;
   const later = tips.filter(t => new Date(t.g.kickoff) > now), started = tips.filter(t => new Date(t.g.kickoff) <= now);
-  const tabs = [['apostas', 'Apostas do dia', tips.length], ['multiplas', 'Múltiplas', (data.selecao.boletins || []).length], ['risco', 'Maior risco', (data.risco || []).length], ['aovivo', 'Ao vivo', nLive], ['atencao', 'Atenção', nAl]]
+  const tabs = [['apostas', 'Apostas do dia', tips.length], ['multiplas', 'Múltiplas', (data.selecao.boletins || []).length + (data.selecao.dia && dupla140(data.selecao.dia, now) ? 1 : 0)], ['risco', 'Maior risco', (data.risco || []).length], ['aovivo', 'Ao vivo', nLive], ['atencao', 'Atenção', nAl]]
     .filter(([k, , n]) => k === 'apostas' || n);
   if (!tabs.some(([k]) => k === hojeTab)) hojeTab = 'apostas';
   const body = {
@@ -740,6 +747,7 @@ function renderHoje() {
     ${n ? `<div class="daybar"><div><b>${pc(expectedHits / n)}</b><span>acerto</span></div>
       <div><b>${eur(stakeSum)}</b><span>a apostar</span></div>
       <div><b>+${eur(potential)}</b><span>se ganhar tudo</span></div></div>` : ''}</div>
+    ${data.gerado && now - new Date(data.gerado) > 2 * 36e5 ? `<div class="note" style="border-left-color:var(--amber)"><b style="color:var(--amber)">Análise atrasada:</b> a última leitura da nuvem foi ${dayLabel(data.gerado).toLowerCase()} às ${hm(data.gerado)}. Odds, onzes e jogos ao vivo podem estar desatualizados.</div>` : ''}
     ${disciplina()}
     ${hojeTabs(tips, now)}
 `;
@@ -758,8 +766,31 @@ function renderRaspadinhas() {
 // um boletim faz-se numa só casa: a 22bet tem todos os mercados; a Betclic não tem cartões
 const needs22 = legs => legs.some(l => /^esp:[ha]?y/.test(l.sel));
 const path22 = o => ((o.onde || '').match(/22bet: ([^·(]+)/) || [])[1]?.trim() || '';
+// dupla de odd 1,40–1,60: duas linhas muito seguras (80%+) de jogos diferentes, de preferência tipos diferentes
+const fam = x => x.sel.replace(/^esp:/, '').replace(/[\d.]+$/, '');
+function dupla140(dia, now) {
+  const c = data.games.filter(g => g.kickoff.startsWith(dia) && new Date(g.kickoff) > now)
+    .flatMap(g => ladSels(g).filter(x => x.p_est >= 0.80 && !/^esp:(ht\+|g2\+)/.test(x.sel) && !(g.taca && /^esp:y-/.test(x.sel))).map(x => ({ ...x, g })));
+  let best = null;
+  for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) {
+    const a = c[i], b = c[j], pp = a.p_est * b.p_est, odd = 1.02 / pp;
+    if (a.g.id === b.g.id || odd < 1.40 || odd > 1.60) continue;
+    const score = pp - (fam(a) === fam(b) ? 0.02 : 0);
+    if (!best || score > best.score) best = { a, b, pp, odd, score };
+  }
+  return best;
+}
+function duplaCard(d) {
+  const leg = x => `<div class="leg"><span><b>${esc(x.label)}</b></span><small>${esc(x.g.home)} – ${esc(x.g.away)} · ${hm(x.g.kickoff)}</small><span class="p">${pc(x.p_est)}</span></div>`;
+  return `<div class="slip"><div class="slip-h"><div><span class="eyebrow" style="margin:0">2 jogos · odd 1,40–1,60</span><br><b>Dupla de odd mais alta</b></div>
+      <div style="text-align:right"><span class="big">${pc(d.pp)}</span><br><span class="eyebrow" style="margin:0">acertar as duas</span></div></div>
+      ${leg(d.a)}${leg(d.b)}
+      <p class="risk" style="margin-top:12px">A margem da casa multiplica-se nas duas pernas: confirma cada odd antes. Só vale a pena com a odd total acima do mínimo.</p>
+      <div class="foot"><span class="minodd">odd total ≥ ${fmt(d.odd)} <span>para valer a pena</span></span></div></div>`;
+}
 function raspadinhas(sel, byId) {
-  if (!sel.boletins || !sel.boletins.length) return '';
+  const d = sel.dia && dupla140(sel.dia, Date.now());
+  if (!sel.boletins || !sel.boletins.length) return d ? duplaCard(d) : '';
   const leg = o => { const g = byId[o.game_id] || o.jogo;
     return `<div class="leg"><span><b>${esc(o.label)}</b>${o.revisao ? ' <span class="conf" style="color:var(--amber)">em revisão</span>' : ''}</span><small>${esc(g.home)} – ${esc(g.away)} · ${hm(g.kickoff)}${path22(o) ? `<br>22bet: ${esc(path22(o))}` : ''}</small>
       <span class="p">${pc(o.p)}<br>${confDots(o.conf)}</span></div>`; };
@@ -770,7 +801,7 @@ function raspadinhas(sel, byId) {
       ${b.nota ? `<p class="risk" style="margin-top:12px">${esc(b.nota)}</p>` : ''}
       <div class="foot"><span class="minodd">odd total ≥ ${fmt(b.odd_min)} <span>para valer a pena</span></span><span class="grow"></span>
         ${b.hist ? `<span class="conf" style="white-space:normal">histórico: certo em ${pc(b.hist)} dos dias</span>` : ''}
-        <button class="btn primary small" data-use="${bi}">Usar este boletim</button></div></div>`).join('')}`;
+        <button class="btn primary small" data-use="${bi}">Usar este boletim</button></div></div>`).join('')}${d ? duplaCard(d) : ''}`;
 }
 const dayLabel = iso => {  // "Hoje", "Amanhã" ou "seg. 20/10"
   const k = new Date(iso).toLocaleDateString('sv-SE'), t = new Date();
@@ -787,6 +818,7 @@ function tipCard(p, g, now) {
     <div class="core"><div class="bet"><small>${esc(p.titulo)}</small><b>${esc(p.label)}</b>
       <div class="minodd"><span>entra com</span> ${fmt(Math.max(ODD_FLOOR, p.min_odd))}+</div>
       <div class="fairodd">odd justa ${fmt(p.fair_odd || 1 / p.p)}</div>${path22(p) ? `<div class="fairodd">22bet › ${esc(path22(p))}${needs22([p]) ? ' · só na 22bet' : ' · também na Betclic'}</div>` : ''}</div>${ring(p.p)}</div>
+    ${(() => { const h = !started && line140(g, p); return h ? `<div class="hi140"><span>Para odd 1,40+</span> <b>${esc(h.label)}</b> · ${pc(h.p_est)} · entra com ${fmt(h.min_odd_est)}</div>` : ''; })()}
     ${started ? '' : `<div class="valchk"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(p.sel)}" data-p="${p.p}" data-label="${esc(p.label)}" data-market="${esc(p.market || '')}" aria-label="Odd que a tua casa dá em ${esc(p.label)}"><span class="meta chkout"></span></div>`}
     ${p.revisao ? `<div class="note" style="border-left-color:var(--amber)"><b style="color:var(--amber)">Em revisão:</b> ${esc(p.revisao)}</div>` : ''}
     ${g.onzes && g.onzes.atencao ? onzesNote(g) : ''}
