@@ -47,7 +47,7 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .gear { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: 4px; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--muted); }
   .gear[aria-current="page"], .gear:hover { color: var(--lime); border-color: var(--lime); }
   @media (max-width: 640px) { .gear { margin-left: auto; } }
-  @media (max-width: 640px) { header .wrap { position: relative; } .brand img.word { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 24px; pointer-events: none; } }
+  @media (max-width: 640px) { header .wrap { position: relative; } .brand img.word { display: block; height: 22px; } .brand img.mark { width: 34px; height: 34px; } }
 
   .hero { padding: 34px 0 18px; }
   .eyebrow { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
@@ -558,6 +558,9 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .tip.compact .foot { border-top: 0; padding-top: 0; }
   .tip.compact.live { opacity: 1; }
+  .listhead { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 2px 6px; font-size: 13px; color: var(--muted); }
+  .linkbtn { background: none; border: 0; padding: 6px 0; font: 600 14px var(--sans); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .hojetabs { display: flex; } .hojetabs button { flex: 1 1 auto; min-width: 0; padding: 12px 3px; font-size: 14px; } .hojetabs .tn { font-size: 11px; margin-left: 1px; }
   /* movimento com função: abrir, tocar, confirmar, atualizar */
   @keyframes tbopen { from { opacity: 0; transform: translateY(-8px); } }
   .tip.compact.opening .tbody { animation: tbopen .28s var(--ease); }
@@ -923,12 +926,12 @@ let hojeTab = store.get('hojeTab', 'apostas');
 function hojeTabs(tips, now) {
   const nLive = data.games.filter(g => g.live && g.live.estado === 'in').length, nAl = data.games.filter(g => g.alerta && new Date(g.kickoff) > now).slice(0, 3).length;
   const byKo = (x, y) => x.g.kickoff.localeCompare(y.g.kickoff), later = tips.filter(t => new Date(t.g.kickoff) > now).sort(byKo), started = tips.filter(t => new Date(t.g.kickoff) <= now).sort(byKo);
-  const tabs = [['apostas', 'Apostas do dia', tips.length], ['odd150', 'Odd 1,50+', odd150(now).length + (data.risco || []).filter(r => r.valor && new Date(r.kickoff) > now).length], ['multiplas', 'Múltiplas', (data.selecao.boletins || []).length + (data.selecao.dia && dupla140(data.selecao.dia, now) ? 1 : 0)], ['risco', 'Maior risco', (data.risco || []).length], ['aovivo', 'Ao vivo', nLive], ['atencao', 'Atenção', nAl]]
+  const tabs = [['apostas', 'Do dia', tips.length], ['odd150', '1,50+', odd150(now).length + (data.risco || []).filter(r => r.valor && new Date(r.kickoff) > now).length], ['multiplas', 'Múltiplas', (data.selecao.boletins || []).length + (data.selecao.dia && dupla140(data.selecao.dia, now) ? 1 : 0)], ['risco', 'Risco', (data.risco || []).length], ['atencao', 'Atenção', nAl]]
     .filter(([k, , n]) => k === 'apostas' || n);
   if (!tabs.some(([k]) => k === hojeTab)) hojeTab = 'apostas';
   const body = {
     apostas: () => !tips.length ? '<div class="note">Hoje não há apostas que passem o meu critério. Vê o Maior risco ou volta mais logo.</div>'
-      : (later.length ? `<button class="btn ghost" data-dayreg style="width:100%;margin:4px 0 2px">Registar as apostas do dia de uma vez</button>` : '')
+      : (later.length ? `<div class="listhead"><span>${later.length} por começar</span><button class="linkbtn" data-dayreg>Registar todas</button></div>` : '')
       + later.map(({ p, g }, i) => tipCard(p, g, now, i === 0)).join('') + (started.length ? `<h3 class="section-title" style="font-size:18px;margin-top:22px">Já a decorrer ou terminadas</h3>${started.map(({ p, g }) => tipCard(p, g, now)).join('')}` : ''),
     multiplas: () => howto('Juntar apostas multiplica a odd, mas também o risco. O número grande é a probabilidade de acertar tudo. Uso só as apostas mais seguras do dia, uma por jogo.')
       + (raspadinhas(data.selecao, Object.fromEntries(data.games.map(g => [g.id, g]))) || '<div class="note">Hoje não há múltiplas com confiança suficiente.</div>'),
