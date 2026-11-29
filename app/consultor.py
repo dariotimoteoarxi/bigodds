@@ -434,10 +434,11 @@ CONF_ALTA, CONF_MEDIA = 0.80, 0.74
 NAMES = {"ht+": "Golo na 1.ª parte", "g2+": "Golo na 2.ª parte", "hs": "Equipa da casa marca", "as": "Equipa de fora marca",
          "c+": "Cantos: mais de", "c-": "Cantos: menos de", "y+": "Amarelos: mais de", "y-": "Amarelos: menos de",
          "fav": "Favorito ganha", "dc": "Dupla hipótese",
-         "hc-": "Cantos da casa: menos de", "ac-": "Cantos de fora: menos de", "hy-": "Amarelos da casa: menos de"}
+         "hc-": "Cantos da casa: menos de", "ac-": "Cantos de fora: menos de", "hy-": "Amarelos da casa: menos de",
+         "go+": "Mais de 1,5 golos no jogo"}
 FAMILY = {"ht+": "Golos por parte", "g2+": "Golos por parte", "hs": "Equipa marca", "as": "Equipa marca", "c+": "Cantos",
           "c-": "Cantos", "y+": "Cartões", "y-": "Cartões", "fav": "Resultado", "dc": "Resultado",
-          "hc-": "Cantos por equipa", "ac-": "Cantos por equipa", "hy-": "Cartões por equipa"}
+          "hc-": "Cantos por equipa", "ac-": "Cantos por equipa", "hy-": "Cartões por equipa", "go+": "Golos no jogo"}
 _poisson_over, _negbin_over = poisson_over, negbin_over
 
 
@@ -522,6 +523,9 @@ def especialista(game, rows, modelos, live=None):
     for key, fam in (("g2+", "g2"), ("hs", "hg"), ("as", "ag")):
         if fam in mu:
             cands[key] = [(0.5, 1 - math.exp(-mu[fam]))]
+    if "hg" in mu and "ag" in mu and "go+" in cal:  # mais de 1,5 golos: soma dos dois modelos de golos (especialista_golos15.py)
+        lam = mu["hg"] + mu["ag"]
+        cands["go+"] = [(1.5, 1 - math.exp(-lam) * (1 + lam))]
     for fam in ("c", "y"):
         for line in modelos["lines"][fam]:
             po = negbin_over(mu[fam], line, M[fam]["disp"])
@@ -568,7 +572,8 @@ def especialista(game, rows, modelos, live=None):
                  "y-": f"Menos de {_lt(line)} amarelos" if line else "", "fav": f"{fav} ganha",
                  "g2+": "2.ª parte: mais de 0,5 golos", "hs": f"{h}: mais de 0,5 golos", "as": f"{a}: mais de 0,5 golos",
                  "dc": f"{fav} ou empate", "hc-": f"{h}: menos de {_lt(line)} cantos" if line else "",
-                 "ac-": f"{a}: menos de {_lt(line)} cantos" if line else "", "hy-": f"{h}: menos de {_lt(line)} amarelos" if line else ""}[key]  # com os nomes que a Betclic e a 22bet usam
+                 "ac-": f"{a}: menos de {_lt(line)} cantos" if line else "", "hy-": f"{h}: menos de {_lt(line)} amarelos" if line else "",
+                 "go+": "Mais de 1,5 golos"}[key]  # com os nomes que a Betclic e a 22bet usam
         band = None
         for lo, b in sorted(((float(k), v) for k, v in modelos.get("faixas", {}).get(key, {}).items()), reverse=True):
             if p >= lo:
@@ -599,7 +604,8 @@ ONDE = {"ht+": "22bet: 1.ª parte › Total › Acima de 0,5 · Betclic: Golos �
         "hc-": "22bet: Cantos › Total 1 · Betclic: Estatísticas › Cantos (só 3 linhas, pode não ter esta)",
         "ac-": "22bet: Cantos › Total 2 · Betclic: Estatísticas › Cantos (só 3 linhas, pode não ter esta)",
         "hy-": "Só na 22bet: Cartões amarelos › Total 1 (a Betclic não tem cartões)",
-        "dc": "22bet: Hipótese dupla (1X/2X) · Betclic: Resultado duplo"}
+        "dc": "22bet: Hipótese dupla (1X/2X) · Betclic: Resultado duplo",
+        "go+": "22bet: Total › Acima de 1,5 · Betclic: Golos › Total de golos (Mais de 1,5)"}
 
 
 def _texto_especialista(o, key, g, c):
@@ -611,6 +617,11 @@ def _texto_especialista(o, key, g, c):
                 "texto": f"A 2.ª parte é onde caem mais golos. O mercado espera {_n(c['lam_tot'])} golos no jogo e "
                          f"para a 2.ª parte conto com {_n(c['mu']['g2'])}." + track,
                 "risco": "Um jogo já resolvido ao intervalo pode adormecer na 2.ª parte."}
+    if key == "go+":
+        return {"titulo": "Pelo menos dois golos",
+                "texto": f"Conto com {_n(c['mu']['hg'])} golos de {h} e {_n(c['mu']['ag'])} de {a}: {_n(c['mu']['hg'] + c['mu']['ag'])} no jogo. "
+                         f"Bastam dois para ganhar. No teste de 2025/26–2026/27 este mercado acertou acima do que prometia em todas as faixas." + track,
+                "risco": "Um golo cedo de uma das equipas pode fechar o jogo e deixá-lo num 1-0."}
     if key in ("hs", "as"):
         t, lam = (h, c["mu"]["hg"]) if key == "hs" else (a, c["mu"]["ag"])
         return {"titulo": f"{t} marca",
