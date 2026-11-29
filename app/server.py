@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import threading
 
-import arbitros, avisos, live as aovivo, onzes
+import arbitros, avisos, estatisticas, live as aovivo, onzes
 from consultor import PICK_MIN, ah_ret, stem, analysis, dec, especialista, load_cal, make_boletins, selecao, selecao_especialista
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -289,6 +289,11 @@ def agenda(bank, force=False, now=None):
                 arbitros.attach(rows_lg, noms[g["div"]])
                 g["referee"] = g.get("referee") or arbitros.referee_for(arbitros._index(noms[g["div"]]), g["kickoff"][:10], g["home"])
             g["especialista"] = especialista(g, rows_lg, cal, live)
+            try:  # forma, médias, percentagens, tendências, confronto direto e resultados exatos (ficha do jogo)
+                hist = [r for lg in dict.fromkeys(g.get("ligas") or (g["div"],)) for r in estatisticas.historico(lg)]
+                g["estatisticas"] = estatisticas.ficha(g, rows_lg, hist)
+            except Exception:
+                g["estatisticas"] = None
             if g["minutes_to_ko"] > 0:
                 con.executemany("insert or ignore into preds(game_id, name, key, label, div, date, home, away, kickoff, p, p_raw) values(?,?,?,?,?,?,?,?,?,?,?)",
                                 [(g["id"], o["name"], o["key"], o["label"], g["div"], g["date"], g["home"], g["away"], g["kickoff"], o["p"], o["p_raw"])
@@ -322,7 +327,9 @@ def agenda(bank, force=False, now=None):
             todos.append({"id": f"{r['Div']}-{r['Date']}-{r['HomeTeam']}", "div": r["Div"], "date": r["Date"],
                           "kickoff": ko.isoformat(), "home": r["HomeTeam"], "away": r["AwayTeam"], "league": LEAGUES[r["Div"]]})
     todos += [{k: g[k] for k in ("id", "div", "date", "kickoff", "home", "away", "league")} for g in games if g.get("taca")]
-    return {"fetched": fetched.isoformat(), "source": FIXTURES_URL, "games": games, "todos": todos, "risco": risco(games, now, paused={c["mercado"] for c in clv_markets(con) if c["pausa"]}), "warning": warning, "selecao": sel, "aprendizagem": learning(con),
+    cur_season = season_of(now.strftime("%d/%m/%Y"))
+    tabelas = {lg: estatisticas.tabela(r) for (lg, s), r in seasons.items() if lg in LEAGUES and s == cur_season and r}
+    return {"fetched": fetched.isoformat(), "source": FIXTURES_URL, "games": games, "todos": todos, "tabelas": tabelas, "risco": risco(games, now, paused={c["mercado"] for c in clv_markets(con) if c["pausa"]}), "warning": warning, "selecao": sel, "aprendizagem": learning(con),
             "rules": {"min_edge": MIN_EDGE, "max_odd": MAX_ODD, "lineup_min": LINEUP_MIN}}
 
 
