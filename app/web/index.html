@@ -1512,7 +1512,8 @@ function renderDesempenho() {
       <div class="kpi"><span>Qualidade das entradas</span><b class="${clv > 0 ? 'pos' : clv < 0 ? 'neg' : ''}">${clv != null ? (clv > 0 ? '+' : '') + fmt(clv * 100, 1) + '%' : '–'}</b><small>${clv != null ? 'acima de 0 = apostaste melhor que a odd de fecho' : 'aparece depois dos jogos'}</small></div>
     </div>
     <div class="forecast"><span class="eyebrow" style="margin:0">Previsão para o fim do mês</span><br>
-      ${all.length ? `<b>${signed(fc)}</b><p style="margin:6px 0 0;color:var(--muted);font-size:14px">Junta o que já ganhaste este mês (${signed(monthDone)}), o esperado das apostas em aberto e o teu ritmo atual (${fmt(perDay * 7, 1)} apostas por semana). Intervalo provável: ${signed(fc - 1.28 * sd)} a ${signed(fc + 1.28 * sd)}.</p>`
+      ${all.length && !(perDay > 0 || monthDone || openEv) ? '<p style="margin:6px 0 0;color:var(--muted)">Ainda sem apostas este mês. Regista as de hoje e a previsão aparece aqui.</p>'
+      : all.length ? `<b>${signed(fc)}</b><p style="margin:6px 0 0;color:var(--muted);font-size:14px">Junta o que já ganhaste este mês (${signed(monthDone)}), o esperado das apostas em aberto e o teu ritmo atual (${fmt(perDay * 7, 1)} apostas por semana). Intervalo provável: ${signed(fc - 1.28 * sd)} a ${signed(fc + 1.28 * sd)}.</p>`
         : '<p style="margin:6px 0 0;color:var(--muted)">Aparece quando tiveres apostas registadas.</p>'}</div>
     ${chart(all.filter(b => b.result !== 'pendente'))}
     <button class="btn ghost" data-view-link="boletins" style="width:100%;margin:8px 0">Ver os meus boletins</button>` : ''}
@@ -2032,13 +2033,11 @@ function liveBadge(g) {
   return `<span class="live-badge${Date.now() - (g._goal || 0) < 15000 ? ' goal' : ''}" role="status"><i></i>AO VIVO · ${esc(l.detalhe || l.minuto || '')} <b>${l.hg}–${l.ag}</b></span>`;
 }
 function liveTip(o, g) {
-  return `<article class="tip aovivo"><div class="when">${liveBadge(g)}<span class="dot"></span>${esc(g.league)}</div>
-    <div class="match">${esc(g.home)} – ${esc(g.away)}</div>
-    <div class="core"><div class="bet"><small>Leitura ao intervalo</small><b>${esc(o.label)}</b>
-      <div class="minodd">a partir de ${fmt(o.min_odd)} <span>odd mínima</span></div></div>${ring(o.p)}</div>
-    <p class="why">${esc(o.texto)}</p>
-    <p class="risk">A odd ao vivo mexe depressa: confirma-a na 22bet ou na Betclic antes de entrar e não entres abaixo de ${fmt(o.min_odd)}.</p>
-    <div class="foot"><span class="grow"></span><button class="btn ghost small" data-game="${esc(g.id)}">Ver jogo</button></div></article>`;
+  // leitura ao vivo: o marcador do jogo e a leitura num botão (acerto e odd mínima), com a explicação curta por baixo
+  return `<article class="tip compact open aovivo">
+    <div class="trow" data-game="${esc(g.id)}" role="button" tabindex="0">${timeCell(g)}${teamsCell(g)}${pickBtn(o.label, o.p, o.min_odd, true)}</div>
+    <div class="tbody"><p class="tctx">${esc(g.league)} · leitura ao vivo</p><p class="why">${esc(o.texto)}</p>
+    <p class="risk">A odd ao vivo mexe depressa: confirma-a na 22bet ou na Betclic e não entres abaixo de ${fmt(Math.max(ODD_FLOOR, o.min_odd))}.</p></div></article>`;
 }
 const liveCard = g => { const box = liveBox(g).replace(/<div class="livebox( goal)?">/, m => `${m}<span class="lg">${flag(g.league, 13)} ${esc(LEAGUE_SHORT[g.league] || g.league)} · ${hm(g.kickoff)}</span>`);
   return data.games.includes(g) ? `<button class="livecard" data-game="${esc(g.id)}" aria-label="${esc(g.home)} – ${esc(g.away)}: ver análise">${box}</button>` : `<div class="livecard">${box}</div>`; };
