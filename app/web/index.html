@@ -558,6 +558,21 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .tip.compact .foot { border-top: 0; padding-top: 0; }
   .tip.compact.live { opacity: 1; }
+  /* movimento com função: abrir, tocar, confirmar, atualizar */
+  @keyframes tbopen { from { opacity: 0; transform: translateY(-8px); } }
+  .tip.compact.opening .tbody { animation: tbopen .28s var(--ease); }
+  .pickbtn { transition: transform .12s var(--ease), background-color .2s; }
+  .trow:active .pickbtn, .row:active .pickbtn { transform: scale(.96); }
+  .trow:active .teams, .row:active .teams { opacity: .75; }
+  @keyframes savedflash { 0% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 3px var(--lime); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .tip.saved { animation: savedflash 1s var(--ease); }
+  .btn.ok { background: var(--lime) !important; color: #fff !important; transition: background-color .2s; }
+  body { overscroll-behavior-y: contain; }
+  #ptr { position: fixed; left: 50%; top: 62px; z-index: 25; transform: translate(-50%, var(--y, -60px)); transition: transform .25s var(--ease);
+    padding: 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; font-weight: 600;
+    color: var(--muted); box-shadow: 0 8px 20px -12px rgba(14, 25, 48, .5); pointer-events: none; }
+  #ptr.ready { color: var(--ink); border-color: var(--ink); } #ptr.busy { color: var(--ink); }
+  #ptr:empty { visibility: hidden; }
   /* leitura por mercado: linhas que abrem */
   .mkt details.opt { display: block; padding: 0 14px; }
   .mkt details.opt > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) 52px 58px; gap: 10px; align-items: center; padding: 12px 0; cursor: pointer; }
@@ -1043,7 +1058,7 @@ function daySheet() {
     let n = 0;
     try { for (const x of ok) { await saveSingle(x.r.g, x.r.s, x.o, x.v, defBook(x.r.s.sel)); n++; } }
     catch (e) { toast(`Guardei ${n} de ${ok.length}: ${e.message}`); $('#saveDay').disabled = false; bets = null; load(); return; }
-    closeSheet(); toast(`${n} ${n === 1 ? 'aposta guardada' : 'apostas guardadas'}`); bets = null; load();
+    closeSheet(); buzz(); toast(`${n} ${n === 1 ? 'aposta guardada' : 'apostas guardadas'}`); bets = null; load(true);
   };
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-dayreg]')) daySheet(); });
@@ -1087,7 +1102,9 @@ function tipCard(p, g, now, lead) {
   </article>`;
 }
 const toggleTip = r => { const k = r.dataset.tip, a = r.closest('.tip'), on = !openTips.has(k);
-  on ? openTips.add(k) : openTips.delete(k); a.classList.toggle('open', on); r.setAttribute('aria-expanded', on); };
+  on ? openTips.add(k) : openTips.delete(k); a.classList.toggle('open', on); r.setAttribute('aria-expanded', on);
+  if (on) { a.classList.add('opening'); setTimeout(() => a.classList.remove('opening'), 320); } };
+const buzz = () => { try { navigator.vibrate && navigator.vibrate(25); } catch {} };  // confirmação no telemóvel (Android)
 document.addEventListener('click', e => { const r = e.target.closest('[data-tip]'); if (r) toggleTip(r); });
 document.addEventListener('keydown', e => { const r = e.target.closest('[data-tip]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleTip(r); } });
 
@@ -1340,7 +1357,11 @@ async function quickBet(id, selId) {
   const v = betStake(s, o);
   if (spentToday() + v > bank() * DAY_LIMIT) return false;  // a janela mostra o aviso do limite
   try { await saveSingle(g, s, o, v, defBook(s.sel)); } catch (e) { toast(e.message); return true; }
-  toast(`Registada a ${fmt(o)} com ${eur(v)}. Para apagar: Boletins`); bets = null; load(); return true;
+  const b = [...document.querySelectorAll('.tip [data-bet]')].find(x => x.dataset.bet === id && x.dataset.sel === selId);
+  if (b) { b.textContent = 'Registada'; b.classList.add('ok'); b.closest('.tip').classList.add('saved'); }
+  buzz(); toast(`Registada a ${fmt(o)} com ${eur(v)}. Para apagar: Boletins`);
+  setTimeout(() => { bets = null; load(true); }, 900);  // deixa ver a confirmação antes de redesenhar
+  return true;
 }
 function betSheet(id, selId) {
   const { g, s } = selFor(id, selId), o0 = cardOdd(id, selId);
@@ -1377,7 +1398,7 @@ function betSheet(id, selId) {
     if (!(o > 1 && v > 0)) return toast('Falta a odd ou o valor');
     try {
       await saveSingle(g, s, o, v, $('#book [aria-pressed="true"]').textContent);
-      closeSheet(); toast('Aposta guardada'); bets = null; load();
+      closeSheet(); buzz(); toast('Aposta guardada'); bets = null; load(true);
     } catch (e) { toast(e.message); }
   };
 }
@@ -1834,7 +1855,7 @@ function slipSheet() {
       await api('/api/apostas', legs.length === 1
         ? { action: 'add', ...legs[0], book, stake: v, p_fair: legs[0].p || '' }
         : { action: 'add_multi', stake: v, odd_total: tot > 1 ? tot : '', book, legs });
-      slip = []; saveSlip(); closeSheet(); toast('Boletim guardado'); bets = null; load(); loadBets();
+      slip = []; saveSlip(); closeSheet(); buzz(); toast('Boletim guardado'); bets = null; load(true); loadBets();
     } catch (e) { toast(e.message); }
   };
   update();
@@ -2280,8 +2301,8 @@ function splash(on) {
   } else { clearInterval(splashTimer); el.classList.add('out'); setTimeout(() => el.remove(), 600); }
 }
 splash(true);
-async function load() {
-  $('#hoje').innerHTML = '<div class="empty"><h3>A analisar os jogos…</h3>Leio as odds, a época de cada equipa e as notícias.</div>';
+async function load(quiet = false) {
+  if (!quiet) $('#hoje').innerHTML = '<div class="empty"><h3>A analisar os jogos…</h3>Leio as odds, a época de cada equipa e as notícias.</div>';
   try {
     const [d, b] = await Promise.all([api('/api/agenda?banca=' + bank()), api('/api/apostas').catch(() => ({ bets: [] }))]);
     data = d; const today = new Date().toLocaleDateString('sv-SE');
@@ -2298,6 +2319,20 @@ async function load() {
   splash(false);  // só existe na primeira vez; depois de removido isto não faz nada
 }
 show(store.get('view', 'hoje'));
+// puxar para baixo no topo da página atualiza os dados (útil no ao vivo); a do browser fica desligada
+(() => {
+  const el = document.createElement('div'); el.id = 'ptr'; el.setAttribute('role', 'status'); document.body.append(el);
+  let y0 = null, dy = 0, busy = false;
+  const set = (y, t) => { el.style.setProperty('--y', y + 'px'); el.textContent = t; };
+  set(-60, '');
+  addEventListener('touchstart', e => { y0 = !busy && scrollY <= 0 && !document.body.classList.contains('open') ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  addEventListener('touchmove', e => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 8) { set(Math.min(dy, 100) - 60, dy > 80 ? 'Larga para atualizar' : 'Puxa para atualizar'); el.classList.toggle('ready', dy > 80); } }, { passive: true });
+  addEventListener('touchend', async () => { if (y0 === null) return; const go = dy > 80; y0 = null; el.classList.remove('ready');
+    if (!go) return set(-60, '');
+    busy = true; set(24, 'A atualizar…'); el.classList.add('busy');
+    try { await load(true); toast('Atualizado'); } finally { busy = false; el.classList.remove('busy'); set(-60, ''); } });
+})();
 load();
 </script>
 </body>
