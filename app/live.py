@@ -223,7 +223,47 @@ def decided(pick, g, s):
     return None
 
 
+# --- pressão: remates e cantos de 5 em 5 minutos, do relato público da ESPN (sem conta) ---
+SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/soccer/{lg}/summary?event={id}"
+PESO = {"Shot On Target": 1.0, "Shot Off Target": 0.5, "Shot Blocked": 0.4, "Corner Awarded": 0.35}  # golo conta como remate à baliza
+
+
+def pressao_de(com, home):
+    """[[casa, fora], ...] por blocos de 5 min a partir do relato; None se não houver lances."""
+    b = {}
+    for x in com or []:
+        p = x.get("play") or {}
+        t = (p.get("type") or {}).get("text") or ""
+        w = 1.0 if t.startswith("Goal") else PESO.get(t)
+        team, sec = (p.get("team") or {}).get("displayName"), (p.get("clock") or {}).get("value")
+        if not w or team is None or sec is None:
+            continue
+        b.setdefault(min(int(sec // 60), 94) // 5, [0.0, 0.0])[0 if team == home else 1] += w
+    return [[round(v, 2) for v in b.get(i, [0, 0])] for i in range(max(b) + 1)] if b else None
+
+
+def pressao(div, s):
+    """Pressão de um jogo a decorrer ou acabado (cache 60 s); None se a ESPN não tiver relato ou falhar."""
+    lg, k = SLUG.get(div), ("sum", s.get("espn"))
+    if not lg or not s.get("espn"):
+        return None
+    if k in _cache and time.time() - _cache[k][0] < CACHE_S:
+        return _cache[k][1]
+    try:
+        req = urllib.request.Request(SUMMARY.format(lg=lg, id=s["espn"]), headers={"User-Agent": "Mozilla/5.0 (Bigodds pessoal)"})
+        out = pressao_de(_get(req).get("commentary"), s.get("home_espn"))
+    except Exception:
+        out = _cache.get(k, (0, None))[1]
+    _cache[k] = (time.time(), out)
+    return out
+
+
 def _self_test():
+    com = [{"play": {"type": {"text": "Shot On Target"}, "team": {"displayName": "Casa"}, "clock": {"value": 120.0}}},
+           {"play": {"type": {"text": "Corner Awarded"}, "team": {"displayName": "Fora"}, "clock": {"value": 700.0}}},
+           {"play": {"type": {"text": "Goal - Header"}, "team": {"displayName": "Fora"}, "clock": {"value": 710.0}}},
+           {"play": {"type": {"text": "Foul"}, "team": {"displayName": "Casa"}, "clock": {"value": 30.0}}}, {"text": "First Half begins."}]
+    assert pressao_de(com, "Casa") == [[1.0, 0], [0, 0], [0, 1.35]] and pressao_de([], "Casa") is None, pressao_de(com, "Casa")
     m = {"cols": ["log_mu", "ht_tot", "ht_gd", "fav_losing"], "coef": [1, 0, 0, 0], "intercept": 0, "cal": {}}
     g = {"mu": {"g2": 2.2}, "mk": {"pH": 0.6, "pA": 0.2}}
     s = {"fase": "STATUS_HALFTIME", "hg": 1, "ag": 0, "vermelhos": [0, 0]}

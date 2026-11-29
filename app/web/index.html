@@ -398,7 +398,7 @@
   .livebox .st b { font: 600 14px var(--tech); color: var(--ink); font-variant-numeric: tabular-nums; } .livebox .st b.r { text-align: right; }
   .livebox .st span { text-align: center; color: var(--muted); }
   .livebox .st .bar { grid-column: 1 / -1; display: flex; gap: 3px; height: 4px; }
-  .livebox .st .bar i { border-radius: 2px; background: var(--ink); opacity: .75; } .livebox .st .bar i + i { background: var(--red); opacity: .8; }
+  .livebox .st .bar i { border-radius: 2px; background: var(--ink); opacity: .75; } .livebox .st .bar i + i { background: #6F86B0; opacity: 1; }
   .livebox .st .bar i.zero, .livebox .st .bar i.zero + i.zero { background: var(--line); opacity: 1; }
   .livebox .pg { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
   .livebox .pg p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
@@ -528,6 +528,13 @@
   .sp-clover { filter: none; } .sp-ring { border-color: rgba(238, 242, 248, .12); border-top-color: var(--ink); }
   .note { background: rgba(238, 242, 248, .05); } .note b { color: var(--ink); }
   .tip .bet b, .gpick b { letter-spacing: -.005em; }
+  .press { margin: 12px 0 10px; text-align: left; } .press svg { display: block; width: 100%; height: 64px; }
+  .press-h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 13px; margin-bottom: 6px; }
+  .press-h span { color: var(--muted); } .press-h b { font-weight: 600; text-align: right; }
+  .press .ph, .press-k i.ph { fill: var(--ink); background: var(--ink); } .press .pa, .press-k i.pa { fill: #6F86B0; background: #6F86B0; }
+  .press .pm { stroke: var(--line); stroke-width: 1; } .press .pi { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 2; }
+  .press-k { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 11px; color: var(--faint); }
+  .press-k i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
   /* cartão de aposta: odd da casa e Registar lado a lado (o registo num toque), o resto numa linha secundária */
   .tact { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 14px; }
   .tact .oddchk { width: 100%; height: 42px; padding: 0 12px; border-radius: 12px; font-size: 15px; background: var(--bg); border-color: var(--line); }
@@ -1938,6 +1945,18 @@ function liveNote(g) {  // etiqueta discreta só quando interessa
   const t = red && l.estado === 'in' ? 'Expulsão · sem leituras ao vivo' : l.fase === 'STATUS_HALFTIME' ? 'Intervalo · sem leitura acima de 65%' : '';
   return t ? `<p class="lv-note">${t}</p>` : '';
 }
+// pressão: remates e cantos de 5 em 5 min (casa para cima, visitante para baixo), com quem está por cima nos últimos 15 min
+function pressChart(g) {
+  const b = g.live && g.live.pressao; if (!b || !b.length) return '';
+  const mx = Math.max(1, ...b.flat()), W = 10, H = 30, n = Math.max(b.length, 10);
+  const bars = b.map(([h, a], i) => `${h ? `<rect x="${i * W + 1.5}" y="${H - h / mx * (H - 2)}" width="7" height="${h / mx * (H - 2)}" rx="1.5" class="ph"/>` : ''}${a ? `<rect x="${i * W + 1.5}" y="${H + 1}" width="7" height="${a / mx * (H - 2)}" rx="1.5" class="pa"/>` : ''}`).join('');
+  const last = b.slice(-3), sh = last.reduce((x, y) => x + y[0], 0), sa = last.reduce((x, y) => x + y[1], 0);
+  const who = sh >= 1.5 && sh > 1.5 * sa ? `${g.home} por cima nos últimos 15 min` : sa >= 1.5 && sa > 1.5 * sh ? `${g.away} por cima nos últimos 15 min` : 'Equilibrado nos últimos 15 min';
+  return `<div class="press"><div class="press-h"><span>Pressão</span><b>${esc(who)}</b></div>
+    <svg viewBox="0 0 ${n * W} ${2 * H + 1}" preserveAspectRatio="none" role="img" aria-label="Remates e cantos de 5 em 5 minutos. ${esc(who)}.">
+      <line x1="0" x2="${n * W}" y1="${H + .5}" y2="${H + .5}" class="pm"/>${b.length > 9 ? `<line x1="${9 * W}" x2="${9 * W}" y1="0" y2="${2 * H + 1}" class="pi"/>` : ''}${bars}</svg>
+    <div class="press-k"><span><i class="ph"></i>${esc(g.home)}</span><span><i class="pa"></i>${esc(g.away)}</span><span>remates e cantos, de 5 em 5 min</span></div></div>`;
+}
 function liveBox(g) {
   const l = g.live;
   if (!l) return new Date(g.kickoff) <= Date.now() ? '<div class="note">Ainda não tenho o placar deste jogo.</div>' : '';
@@ -1952,10 +1971,11 @@ function liveBox(g) {
   const head = l.estado === 'post' ? '<span class="live-badge fim"><i></i>TERMINADO</span>' : `<span class="live-badge" role="status"><i></i>AO VIVO · ${esc(l.detalhe || l.minuto || '')}</span>`;
   return `<div class="livebox${Date.now() - (g._goal || 0) < 15000 ? ' goal' : ''}">${head}
     <div class="board"><span class="tm">${esc(g.home)}</span><span class="sc">${l.hg} – ${l.ag}</span><span class="tm">${esc(g.away)}</span></div>
+    ${pressChart(g)}
     ${stat('Cantos', l.cantos)}${stat('Amarelos', l.amarelos)}${stat('Remates à baliza', l.remates)}${stat('Posse de bola', l.posse, '%')}${l.vermelhos.some(x => x) ? stat('Vermelhos', l.vermelhos) : ''}
     ${probGolo(g)}
     ${(g.ao_minuto || []).filter(o => o.p < 0.65).map(o => `<p class="liveread"><b>${esc(o.label)}</b> · ${pc(o.p)} agora${o.a_partir ? ` · passa 65% aos ${o.a_partir}'` : ''}</p>`).join('')}
-    ${(g.ao_vivo || []).map(o => `<div class="note stop" style="margin-top:14px"><b>${esc(o.label)} · ${pc(o.p)}</b> · entra com ${fmt(o.min_odd)}+. ${esc(o.texto)}</div>`).join('')
+    ${(g.ao_vivo || []).map(o => `<div class="note ok" style="margin-top:14px"><b>${esc(o.label)} · ${pc(o.p)}</b> · entra com ${fmt(o.min_odd)}+. ${esc(o.texto)}</div>`).join('')
       || liveNote(g)}</div>`;
 }
 function renderAoVivo() {

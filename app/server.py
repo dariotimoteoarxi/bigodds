@@ -416,6 +416,7 @@ def live_state(games, now=None):
         g["ao_vivo"] = (aovivo.leituras(g, s, modelo) if s else []) + [o for o in g["ao_minuto"] if o["p"] >= aovivo.LIVE_MIN]
         if s:
             s["prob_golo"] = aovivo.prob_golo(g, s, modelo)
+            s["pressao"] = aovivo.pressao(g["div"], s)
     log_live_preds(db(), games)
     out = {g["id"]: {"live": g["live"], "ao_vivo": g["ao_vivo"], "ao_minuto": g["ao_minuto"], "onzes": g.get("onzes")} for g in games if g["live"] or g.get("onzes")}
     try:
