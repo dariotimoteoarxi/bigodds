@@ -558,8 +558,8 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .lvmin i { width: 7px; height: 7px; border-radius: 50%; background: var(--red); animation: pingred 1.4s infinite; }
   .lvmin.fim { color: var(--muted); }
   .trow .teams b.sc, .row .teams b.sc { display: flex; justify-content: space-between; gap: 8px; }
-  .trow .teams b.sc span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .trow .teams b.sc em { font: 700 16px var(--serif); font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .trow .teams b.sc span, .row .teams b.sc span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .row .teams b.sc em, .trow .teams b.sc em { font: 700 16px var(--serif); font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink); }
   .lvnote.live { color: var(--muted); }
   .leg2 { display: grid; grid-template-columns: 50px minmax(0, 1fr) 140px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
   .leg2:last-of-type { border-bottom: 0; }
@@ -1003,6 +1003,12 @@ function daySheet() {
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-dayreg]')) daySheet(); });
 const isBet = (g, sel) => (allBets || []).some(b => b.sel === sel && b.home === g.home && b.date === g.date);
+// coluna da hora (ou minuto ao vivo) e equipas empilhadas com o resultado: o mesmo em todas as listas
+const timeCell = g => { const l = g.live && g.live.estado !== 'pre' ? g.live : null;
+  return `<span class="t">${l ? `<span class="lvmin${l.estado === 'post' ? ' fim' : ''}">${l.estado === 'post' ? 'Fim' : `<i></i>${esc(l.fase === 'STATUS_HALFTIME' ? 'Int.' : l.minuto || '')}`}</span>`
+    : `<b>${hm(g.kickoff)}</b><small>${flag(g.league, 12)}</small>`}</span>`; };
+const teamsCell = (g, extra = '') => { const l = g.live && g.live.estado !== 'pre' ? g.live : null;
+  return `<span class="teams">${l ? `<b class="sc"><span>${esc(g.home)}</span><em>${l.hg}</em></b><b class="sc"><span>${esc(g.away)}</span><em>${l.ag}</em></b>` : `<b>${esc(g.home)}</b><b>${esc(g.away)}</b>`}${extra}</span>`; };
 // botão da aposta (como o botão de odd das apps de apostas): mercado, acerto e odd mínima num só toque
 const pickBtn = (label, p, minOdd, rec) => `<span class="pickbtn${rec ? ' rec' : ''}"><small>${esc(label)}</small><span class="pv"><b>${pc(p)}</b>${minOdd ? `<em>${fmt(Math.max(ODD_FLOOR, minOdd))}+</em>` : ''}</span></span>`;
 let openTips = null;  // apostas abertas no Hoje (a próxima abre sozinha da 1.ª vez)
@@ -1052,18 +1058,16 @@ function dayHead(k, n, noun = ['jogo', 'jogos']) {
 }
 function gameRow(g) {
   const pk = pickOf(g.id), ts = pk ? { label: pk.label, p_est: pk.p, conf: pk.conf, min_odd_est: pk.min_odd } : topSel(g);
-  return `<button class="row" data-game="${esc(g.id)}"><span class="t"><b>${hm(g.kickoff)}</b><small title="${esc(g.league)}">${flag(g.league, 12)}</small></span>
-      <span class="teams"><b>${esc(g.home)}</b><b>${esc(g.away)}</b>${g.live ? liveBadge(g) : ''}</span>
+  return `<button class="row" data-game="${esc(g.id)}">${timeCell(g)}${teamsCell(g)}
       ${ts ? pickBtn(ts.label, ts.p_est, ts.min_odd_est, !!pk) : '<span class="pickbtn none"><small>Sem odds</small></span>'}</button>`;
 }
 
 /* ---------- CALENDÁRIO ---------- */
 let calDay = null, calExtra = [];
-const eloLine = e => { const p = e.elo, best = [['casa', e.home], ['empate', 'Empate'], ['fora', e.away]].sort((a, b) => p[b[0]] - p[a[0]])[0];
-  return `${esc(best[1])} ${pc(p[best[0]])} (Elo) · entra com ${fmt(1.02 / p[best[0]])}+`; };
-const extraRow = e => `<div class="row" style="cursor:default"><span class="t">${hm(e.kickoff)}<small>${flag(e.league, 14)}</small></span>
-  <span class="teams">${esc(e.home)} – ${esc(e.away)}${e.live && e.live.estado !== 'pre' ? '<br>' + liveBadge(e) : ''}<small>${e.elo ? eloLine(e) : e.taca ? 'Clube de fora das 6 ligas: sem dados para analisar' : 'Leitura quando saírem as odds'}</small></span>
-  <span class="side"></span></div>`;
+const extraRow = e => `<div class="row" style="cursor:default">${timeCell(e)}${teamsCell(e)}
+  ${e.elo ? (() => { const p = e.elo, best = [['casa', e.home], ['empate', 'Empate'], ['fora', e.away]].sort((a, b) => p[b[0]] - p[a[0]])[0];
+    return pickBtn(`${best[0] === 'empate' ? 'Empate' : best[1]} (Elo)`, p[best[0]], 1.02 / p[best[0]], false); })()
+    : `<span class="pickbtn none"><small>${e.taca ? 'Clube fora das 6 ligas' : 'Sem odds ainda'}</small></span>`}</div>`;
 function renderCalendario() {
   const byDay = {};
   for (const g of [...data.games, ...calExtra]) (byDay[g.kickoff.slice(0, 10)] ||= []).push(g);
