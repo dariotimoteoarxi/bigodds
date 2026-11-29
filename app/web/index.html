@@ -1190,7 +1190,7 @@ function renderDesempenho() {
     ${chart(all.filter(b => b.result !== 'pendente'))}
     <button class="btn ghost" data-view-link="boletins" style="width:100%;margin:8px 0">Ver os meus boletins →</button>` : ''}
     ${dtab === 'equipas' ? equipasPanel(bets.equipas) : ''}
-    ${dtab === 'mercados' ? historicoPanel(bets.historico) + clvPanel(bets.clv_mercados) + precosPanel(bets.precos) + learnPanel(bets.aprendizagem) : ''}
+    ${dtab === 'mercados' ? historicoPanel(bets.historico) + livePanel(bets.aprendizagem) + clvPanel(bets.clv_mercados) + precosPanel(bets.precos) + learnPanel(bets.aprendizagem) : ''}
 `;
   if (dtab === 'resumo') {
     $('#period').onclick = e => { const p = e.target.dataset.p; if (p) { period = p; store.set('period', p); renderDesempenho(); } };
@@ -1249,8 +1249,17 @@ function precosPanel(P) {
         <td>${pc(o.valor)}</td><td class="${o.margem >= 0.02 ? 'good' : o.margem < 0 ? 'bad' : ''}">${o.margem > 0 ? '+' : ''}${fmt(o.margem * 100, 1)}%</td></tr>`).join('')}</tbody></table>`
       : '<p style="color:var(--faint)">Ainda sem odds. Na ficha de um jogo, usa o caça-valor: escreve as odds da tua casa.</p>'}</div>`;
 }
+const LIVE_NAME = n => /^Ao (vivo|minuto):/.test(n);
+function livePanel(L) {
+  const rows = Object.entries(L || {}).filter(([n]) => LIVE_NAME(n));
+  return `<div class="chart learn"><h3>Leituras ao vivo</h3>${howto(`Cada leitura ao vivo que passou os 65% fica registada no momento e é confrontada com o resultado. "Compensa acima de" é a odd mínima para ganhar a prazo com o acerto real (mais 2% de margem): abaixo dela, mesmo acertando muito, perde-se.`)}
+    ${rows.length ? `<table><thead><tr><th>Leitura</th><th>Leituras</th><th>Previsto</th><th>Real</th><th>Compensa acima de</th></tr></thead><tbody>
+      ${rows.map(([n, v]) => `<tr><td>${esc(n.replace(/^Ao (vivo|minuto): /, ''))}</td><td>${v.n}</td><td>${pc(v.previsto)}</td>
+        <td class="${v.real >= v.previsto - 0.02 ? 'good' : 'bad'}">${pc(v.real)}</td><td>${v.real ? fmt(1.02 / v.real) : '—'}</td></tr>`).join('')}</tbody></table>`
+      : '<p style="margin:0">Aparece depois dos primeiros jogos com leituras ao vivo acima de 65%.</p>'}</div>`;
+}
 function learnPanel(L) {
-  const rows = Object.entries(L || {});
+  const rows = Object.entries(L || {}).filter(([n]) => !LIVE_NAME(n));
   return `<div class="chart learn"><h3>Como o Bigodds está a acertar</h3>${howto(`Todas as previsões que publico são confrontadas com o resultado real. Quando falho mais do que previa num mercado, a confiança desse mercado baixa sozinha.`)}
     ${rows.length ? `<table><thead><tr><th>Mercado</th><th>Previsões</th><th>Previsto</th><th>Real</th><th>Ajuste</th></tr></thead><tbody>
       ${rows.map(([n, v]) => `<tr><td>${esc(n)}</td><td>${v.n}</td><td>${pc(v.previsto)}</td>
@@ -1635,6 +1644,16 @@ async function ticketText(w, cv) {
   await w.setParameters({ tessedit_pageseg_mode: '3' });
   return out || null;
 }
+// fotos partilhadas de outra app (Partilhar › Bigodds): o service worker guardou-as; lê e limpa
+async function importShared() {
+  const n = +new URLSearchParams(location.search).get('partilha');
+  if (!n || !('caches' in window)) return;
+  history.replaceState(null, '', location.pathname);
+  const c = await caches.open('partilha'), files = [];
+  for (let i = 0; i < n; i++) { const r = await c.match('/partilha/' + i); if (r) files.push(new File([await r.blob()], `partilha-${i}.jpg`, { type: r.headers.get('Content-Type') || 'image/jpeg' })); }
+  await caches.delete('partilha');
+  if (files.length) { show('boletins'); importPhotos(files); }
+}
 async function importPhotos(files) {
   if (!files.length) return;
   // ecrã de progresso: da 1.ª vez o leitor descarrega ~10–15 MB (programa + português) e no telemóvel demora
@@ -1894,6 +1913,7 @@ async function load() {
     renderHoje(); renderAoVivo(); renderRaspadinhas(); renderJogos(); renderCalendario(); renderTray(); notifyLive(); betEvents(); notifyOnzes();
     api('/api/calendario').then(c => { calExtra = c; renderCalendario(); }).catch(() => {});
     pollLive();  // lembretes e lances logo ao abrir
+    importShared();
   }
   catch (e) { $('#hoje').innerHTML = `<div class="empty"><h3>Não consegui carregar</h3>${esc(e.message)}</div>`; }
   splash(false);  // só existe na primeira vez; depois de removido isto não faz nada
