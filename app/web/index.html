@@ -8,7 +8,7 @@
 document.querySelector('meta[name=theme-color]').content = document.documentElement.dataset.theme === 'light' ? '#F2F5FA' : '#0B111D';</script>
 <title>Bigodds</title>
 <link rel="icon" href="icone.svg">
-<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-azul-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2146,7 +2146,7 @@ function remind(list) {
     seen[k] = Date.now();
     const head = `⏰ Faltam ${r.minutos} min: ${r.home} – ${r.away}`, body = `${r.label} · ${pc(r.p)} · entra a ≥ ${fmt(r.min_odd)} (${r.porque}). Ainda não registaste esta aposta.`;
     toast(head);
-    if ('Notification' in window && Notification.permission === 'granted') new Notification(head, { body, tag: 'lembrete' + k, icon: 'icone-192.png' });
+    if ('Notification' in window && Notification.permission === 'granted') new Notification(head, { body, tag: 'lembrete' + k, icon: 'icone-azul-192.png' });
   }
   store.set('lembretes', JSON.stringify(seen));
 }
@@ -2158,7 +2158,7 @@ function notifyOnzes() {
     seen[g.id] = Date.now();
     const head = `${o.atencao ? '⚠️' : '✅'} Onzes: ${g.home} – ${g.away}`;
     toast(head);
-    if ('Notification' in window && Notification.permission === 'granted') new Notification(head, { body: o.texto, tag: 'onzes' + g.id, icon: 'icone-192.png' });
+    if ('Notification' in window && Notification.permission === 'granted') new Notification(head, { body: o.texto, tag: 'onzes' + g.id, icon: 'icone-azul-192.png' });
   }
   store.set('onzesvistos', JSON.stringify(seen));
 }
@@ -2168,7 +2168,7 @@ function notifyLive() {
   for (const g of data.games) for (const o of g.ao_vivo || []) {
     const k = g.id + '|' + o.key; if (seen[k]) continue;
     seen[k] = Date.now();
-    new Notification(`Bigodds ao vivo · ${g.home} – ${g.away}`, { body: `${o.label} · ${pc(o.p)} · entra só a ≥ ${fmt(o.min_odd)}`, tag: k, icon: 'icone-192.png' });
+    new Notification(`Bigodds ao vivo · ${g.home} – ${g.away}`, { body: `${o.label} · ${pc(o.p)} · entra só a ≥ ${fmt(o.min_odd)}`, tag: k, icon: 'icone-azul-192.png' });
   }
   store.set('notified', JSON.stringify(seen));
 }
@@ -2197,7 +2197,7 @@ function betEvents() {
         : `⛳ Canto para ${t} (${e.n}.º) · ${l.cantos[0]}–${l.cantos[1]} no jogo`;
       const body = `${e.quem ? e.quem + ' · ' : ''}${score} · ${l.amarelos[0] + l.amarelos[1]} amarelos · A tua aposta: ${legs.map(x => x.label).join(' + ')}`;
       toast(head);
-      if ('Notification' in window && Notification.permission === 'granted') new Notification(head, { body, tag: g.id + k, icon: 'icone-192.png' });
+      if ('Notification' in window && Notification.permission === 'granted') new Notification(head, { body, tag: g.id + k, icon: 'icone-azul-192.png' });
     }
   }
   store.set('betev', JSON.stringify(seen));
