@@ -223,6 +223,16 @@ def decided(pick, g, s):
     return None
 
 
+def team_names(team):
+    """Todos os nomes da ESPN de uma equipa ("Spurs", "Tottenham Hotspur", ...), normalizados."""
+    return {norm(team.get(k) or "") for k in ("shortDisplayName", "displayName", "name", "location")} - {""}
+
+
+def best_sim(mine, names):
+    """Semelhança do nosso nome com o mais parecido dos nomes da ESPN."""
+    return max((difflib.SequenceMatcher(None, mine, n).ratio() for n in names), default=0)
+
+
 # --- pressão: remates e cantos de 5 em 5 minutos, do relato público da ESPN (sem conta) ---
 SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/soccer/{lg}/summary?event={id}"
 PESO = {"Shot On Target": 1.0, "Shot Off Target": 0.5, "Shot Blocked": 0.4, "Corner Awarded": 0.35}  # golo conta como remate à baliza
@@ -259,6 +269,9 @@ def pressao(div, s):
 
 
 def _self_test():
+    spurs = team_names({"shortDisplayName": "Spurs", "displayName": "Tottenham Hotspur", "name": "Tottenham Hotspur"})
+    assert best_sim(norm("Sunderland"), {norm("Sunderland")}) + best_sim(norm("Tottenham"), spurs) > 1.2  # o mesmo jogo
+    assert best_sim(norm("Monaco"), team_names({"shortDisplayName": "Omonia", "displayName": "Omonia Nicosia"})) < 0.7  # equipas diferentes
     com = [{"play": {"type": {"text": "Shot On Target"}, "team": {"displayName": "Casa"}, "clock": {"value": 120.0}}},
            {"play": {"type": {"text": "Corner Awarded"}, "team": {"displayName": "Fora"}, "clock": {"value": 700.0}}},
            {"play": {"type": {"text": "Goal - Header"}, "team": {"displayName": "Fora"}, "clock": {"value": 710.0}}},
@@ -337,8 +350,9 @@ def calendario(games, leagues, now):
                 if not (now - timedelta(hours=3) <= ko <= now + timedelta(days=CAL_DAYS)):  # os começados há <3 h ficam: placar ao vivo
                     continue
                 side = {t["homeAway"]: t["team"].get("shortDisplayName") or t["team"]["displayName"] for t in e["competitions"][0]["competitors"]}
+                names = {t["homeAway"]: team_names(t["team"]) for t in e["competitions"][0]["competitors"]}
                 day = ko.date().isoformat()
-                if e["id"] in known_ids or any(d == day and sim(h, norm(side["home"])) + sim(a, norm(side["away"])) > 1.2 for d, h, a in known):
+                if e["id"] in known_ids or any(d == day and best_sim(h, names["home"]) + best_sim(a, names["away"]) > 1.2 for d, h, a in known):
                     continue  # já está na agenda com análise (as duas equipas têm de bater: "Omonia" não é "Monaco")
                 item = {"id": "espn-" + e["id"], "espn": e["id"], "div": div, "league": name, "kickoff": ko.isoformat(), "home": side["home"],
                         "away": side["away"], "taca": div in CUPS}
