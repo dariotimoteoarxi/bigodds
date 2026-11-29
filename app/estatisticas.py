@@ -4,7 +4,7 @@ Tudo é contado nos ficheiros do football-data (época anterior e atual da liga,
 para o confronto direto). Só os resultados exatos e o 1X2 do modelo são previstos: saem dos golos esperados do
 especialista (g["mu"]) por Poisson, os mesmos números que dão os mercados de golos da ficha.
 """
-import csv, math, os
+import csv, math, os, re
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -217,7 +217,88 @@ def placares(lh, la, n=5, maxg=8):
     p = lambda cond: round(sum(v for i, j, v in cells if cond(i, j)), 3)
     return {"top": [{"s": f"{i}-{j}", "p": round(v, 3)} for i, j, v in sorted(cells, key=lambda c: -c[2])[:n]],
             "1": p(lambda i, j: i > j), "X": p(lambda i, j: i == j), "2": p(lambda i, j: i < j),
-            "o25": p(lambda i, j: i + j > 2), "btts": p(lambda i, j: i > 0 and j > 0)}
+            "o25": p(lambda i, j: i + j > 2), "btts": p(lambda i, j: i > 0 and j > 0),
+            "h2": p(lambda i, j: i - j >= 2), "a2": p(lambda i, j: j - i >= 2)}
+
+
+def _over(lam, line):
+    """P(X > linha) para uma Poisson de média lam."""
+    return 1 - sum(math.exp(-lam) * lam ** k / math.factorial(k) for k in range(int(line) + 1))
+
+
+def _l(x):
+    return format(x, "g").replace(".", ",")
+
+
+def prognosticos(game):
+    """Todos os prognósticos do jogo por grupo, como na parte paga dos sites de estatística.
+
+    Cada linha: l = rótulo, p = probabilidade, s = seleção registável (ou None), c = 1 se calibrada e testada fora
+    da amostra (mercados do especialista), 0 se for só a Poisson dos golos esperados; n = nota (árbitro, casa).
+    """
+    mu, h, a = game.get("mu") or {}, game["home"], game["away"]
+    E = {re.sub(r"[\d.]+$", "", o["key"]): o for o in game.get("especialista") or []}
+    row = lambda l, p, s=None, c=0, n=None: {"l": l, "p": round(min(max(p, 0.0), 1.0), 3), "s": s, "c": c, **({"n": n} if n else {})}
+
+    def esp(k, label, sel, fallback):  # o mercado calibrado do especialista quando existe; senão a Poisson
+        o = E.get(k)
+        return row(label, o["p"], sel, 1, o.get("veto")) if o else row(label, fallback, sel)
+
+    def ladder(k, label, rng=None):  # a escada de linhas do especialista (cantos, amarelos), já calibrada
+        o = E.get(k)
+        if not o:
+            return []
+        lines = o.get("linhas") or [[o["line"], o["p"]]]
+        return [row(label(ln), p, f"esp:{k}{format(ln, 'g')}", 1, o.get("veto")) for ln, p in lines
+                if ln is not None and (rng is None or rng[0] <= p <= rng[1])]
+
+    out = []
+    hg, ag = mu.get("hg"), mu.get("ag")
+    if hg is not None and ag is not None:
+        t = hg + ag
+        L = [row(f"Mais de {_l(x)} golos", _over(t, x), f"esp:go+{x}") for x in (0.5, 1.5, 2.5, 3.5, 4.5)]
+        L += [row(f"Menos de {_l(x)} golos", 1 - _over(t, x), f"esp:go-{x}") for x in (1.5, 2.5, 3.5, 4.5)]
+        b = (1 - math.exp(-hg)) * (1 - math.exp(-ag))
+        L += [row("Ambas marcam: sim", b, "esp:btts+"), row("Ambas marcam: não", 1 - b, "esp:btts-"),
+              esp("hs", f"{h} marca", "esp:hs", 1 - math.exp(-hg)), esp("as", f"{a} marca", "esp:as", 1 - math.exp(-ag)),
+              row(f"{h}: mais de 1,5 golos", _over(hg, 1.5)), row(f"{a}: mais de 1,5 golos", _over(ag, 1.5))]
+        out.append({"grupo": "Golos", "linhas": L})
+        if mu.get("ht") is not None and t > 0:
+            l1 = mu["ht"]
+            lh1 = l1 * hg / t
+            m1 = placares(lh1, l1 - lh1)
+            L = [esp("ht+", "Golo na 1.ª parte", "esp:ht+0.5", _over(l1, 0.5)),
+                 row("Mais de 1,5 golos na 1.ª parte", _over(l1, 1.5), "esp:ht+1.5"),
+                 row("Menos de 1,5 golos na 1.ª parte", 1 - _over(l1, 1.5), "esp:ht-1.5"),
+                 row("Mais de 2,5 golos na 1.ª parte", _over(l1, 2.5), "esp:ht+2.5"),
+                 row(f"Ao intervalo: {h} à frente", m1["1"]), row("Ao intervalo: empate", m1["X"]), row(f"Ao intervalo: {a} à frente", m1["2"]),
+                 row(f"{h} marca na 1.ª parte", 1 - math.exp(-lh1)), row(f"{a} marca na 1.ª parte", 1 - math.exp(-(l1 - lh1)))]
+            out.append({"grupo": "1.ª parte", "linhas": L})
+        if mu.get("g2") is not None:
+            l2, nota = mu["g2"], "Nem sempre existe na 22bet (a Betclic tem)."
+            L = [esp("g2+", "Golo na 2.ª parte", "esp:g2+0.5", _over(l2, 0.5)),
+                 row("Mais de 1,5 golos na 2.ª parte", _over(l2, 1.5), "esp:g2+1.5"),
+                 row("Menos de 1,5 golos na 2.ª parte", 1 - _over(l2, 1.5), "esp:g2-1.5"),
+                 row("Mais de 2,5 golos na 2.ª parte", _over(l2, 2.5), "esp:g2+2.5")]
+            for r in L:
+                r.setdefault("n", nota)
+            out.append({"grupo": "2.ª parte", "linhas": L})
+    L = (ladder("c+", lambda x: f"Mais de {_l(x)} cantos") + ladder("c-", lambda x: f"Menos de {_l(x)} cantos")
+         + ladder("hc-", lambda x: f"{h}: menos de {_l(x)} cantos", (0.45, 0.93)) + ladder("ac-", lambda x: f"{a}: menos de {_l(x)} cantos", (0.45, 0.93)))
+    if L:
+        out.append({"grupo": "Cantos", "linhas": L})
+    L = (ladder("y+", lambda x: f"Mais de {_l(x)} amarelos") + ladder("y-", lambda x: f"Menos de {_l(x)} amarelos")
+         + ladder("hy-", lambda x: f"{h}: menos de {_l(x)} amarelos", (0.3, 0.95)))
+    if L:
+        out.append({"grupo": "Cartões", "linhas": L})
+    L = [row(E[k]["label"], E[k]["p"], f"esp:{k}", 1) for k in ("fav", "dc") if k in E]
+    if hg is not None and ag is not None:
+        m = placares(hg, ag)
+        L += [row("Empate", m["X"]), row(f"{h} ganha por 2 ou mais", m["h2"]), row(f"{a} ganha por 2 ou mais", m["a2"]),
+              row("Sem empate (1 ou 2)", 1 - m["X"])]
+    if L:
+        out.append({"grupo": "Resultado", "linhas": L})
+    return out
 
 
 def media_liga(rows, n=380):
@@ -294,6 +375,7 @@ def ficha(game, rows_lg, hist=()):
     if mu.get("hg") is not None and mu.get("ag") is not None:
         out["placares"] = placares(mu["hg"], mu["ag"])
         out["golos"] = {"casa": round(mu["hg"], 2), "fora": round(mu["ag"], 2)}
+    out["prognosticos"] = prognosticos(game)
     mk = game.get("mk") or {}
     if mk.get("pH") is not None:
         out["mercado"] = {"1": round(mk["pH"], 3), "X": round(mk.get("pD") or 0, 3), "2": round(mk["pA"], 3),

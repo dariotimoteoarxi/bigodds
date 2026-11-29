@@ -1,5 +1,6 @@
 """Testes das estatísticas da ficha de jogo. Uso: cd app && python3 test_estatisticas.py"""
-from estatisticas import contagem, ficha, h2h, jogos, medias, placares, tabela, tendencias
+import re
+from estatisticas import contagem, ficha, h2h, jogos, medias, placares, prognosticos, tabela, tendencias
 
 
 def jogo(d, h, a, hg, ag, hth=0, hta=0, hc=5, ac=4, hy=2, ay=2, hst=4, ast=3):
@@ -50,4 +51,26 @@ assert f["casa"]["forma"][-1]["r"] == "V" and f["fora"]["pontos5"] == 2 and f["p
 assert f["mercado"]["fonte"] == "odds" and f["esperado"]["golos"] == 2.6 and len(f["resumo"]) >= 2
 assert f["casa"]["conta_local"] is None  # menos de 5 jogos em casa: não mostra a versão só em casa
 assert ficha({"home": "Alfa", "away": "Ninguém"}, rows) is None  # sem jogos de uma das equipas
+
+# todos os prognósticos: grupos, seleções registáveis válidas e linhas calibradas do especialista
+esp = [{"key": "ht+0.5", "p": 0.71, "label": "1.ª parte: mais de 0,5 golos"},
+       {"key": "c+8.5", "p": 0.6, "line": 8.5, "linhas": [[7.5, 0.74], [8.5, 0.6], [9.5, 0.45]]},
+       {"key": "hc-4.5", "p": 0.78, "line": 4.5, "linhas": [[2.5, 0.2], [4.5, 0.78], [9.5, 0.99]]},
+       {"key": "y-4.5", "p": 0.66, "line": 4.5, "linhas": [[4.5, 0.66]], "veto": "Árbitro rigoroso (X): não aconselho esta aposta."},
+       {"key": "fav", "p": 0.55, "label": "Alfa ganha"}]
+pg = prognosticos({"home": "Alfa", "away": "Beta", "mu": {"hg": 1.6, "ag": 1.0, "ht": 1.1, "g2": 1.5}, "especialista": esp})
+G = {g["grupo"]: g["linhas"] for g in pg}
+assert list(G) == ["Golos", "1.ª parte", "2.ª parte", "Cantos", "Cartões", "Resultado"], list(G)
+SEL = re.compile(r"^esp:(ht[+-]\d\.5|g2[+-]\d\.5|hs|as|dc|[cy][+-]\d{1,2}\.5|y1[+-]\d\.5|[ha][cy]-\d\.5|go[+-]\d\.5|btts[+-]|fav)$")  # = server.ESP_SEL
+assert all(SEL.match(r["s"]) for g in pg for r in g["linhas"] if r["s"]), [r["s"] for g in pg for r in g["linhas"] if r["s"] and not SEL.match(r["s"])]
+assert all(0 <= r["p"] <= 1 for g in pg for r in g["linhas"])
+gol = {r["l"]: r for r in G["Golos"]}
+assert abs(gol["Mais de 2,5 golos"]["p"] + gol["Menos de 2,5 golos"]["p"] - 1) < 0.002 and gol["Mais de 0,5 golos"]["p"] > 0.9
+assert gol["Alfa marca"]["c"] == 0 and gol["Ambas marcam: sim"]["s"] == "esp:btts+"
+ht = G["1.ª parte"][0]
+assert ht["p"] == 0.71 and ht["c"] == 1 and ht["s"] == "esp:ht+0.5"  # a calibrada do especialista, não a Poisson
+assert [r["s"] for r in G["Cantos"]] == ["esp:c+7.5", "esp:c+8.5", "esp:c+9.5", "esp:hc-4.5"]  # por equipa só dentro da faixa útil
+assert G["Cartões"][0]["n"].startswith("Árbitro") and G["Resultado"][0]["l"] == "Alfa ganha" and G["Resultado"][0]["c"] == 1
+assert all(r["n"].startswith("Nem sempre") for r in G["2.ª parte"])
+assert "prognosticos" in ficha({"home": "Alfa", "away": "Beta", "mu": {"hg": 1.6, "ag": 1.0}}, rows)
 print("ok")

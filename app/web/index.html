@@ -228,6 +228,14 @@
   .st-h2h .d { color: var(--faint); font: 500 12.5px var(--tech, var(--sans)); padding-top: 2px; }
   .st-h2h small { grid-column: 2; color: var(--faint); font-size: 12px; } .st-h2h b { font-family: var(--tech, var(--sans)); color: var(--ink); }
   .st-seg { max-width: 380px; margin-bottom: 6px; }
+  .seg.st-tabs { max-width: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .seg.st-tabs::-webkit-scrollbar { display: none; }
+  .seg.st-tabs button { padding: 7px 12px; font-size: 13px; flex: 1 0 auto; white-space: nowrap; }  /* .seg vem depois e partia em duas linhas */
+  .st-pg small { white-space: nowrap; }
+  .st-pg td:first-child { color: #DCE3DA; white-space: normal; } .st-pg td { vertical-align: middle; }
+  .st-pg tr.fraca td, .st-pg tr.fraca td:first-child, .st-pg tr.fraca b { color: var(--faint); }
+  .st-pg .alvo { color: var(--lime); } .st-pg b { font-family: var(--tech, var(--sans)); font-weight: 600; }
+  .st-add { padding: 4px 0; width: 34px; min-height: 30px; }
+  @media (max-width: 440px) { .st-pg th:nth-child(3), .st-pg td:nth-child(3) { display: none; } }
 
   /* mercados: barra de acerto em cada seleção */
   .mkt { border: 1px solid var(--line-soft); border-radius: var(--r-sm); margin: 10px 0; overflow: hidden; }
@@ -578,8 +586,11 @@ const ladSels = g => (g.especialista || []).flatMap(o => (o.linhas || [[o.line, 
   const k = o.key.replace(/[\d.]+$/, ''), multi = !!o.linhas;
   return { sel: 'esp:' + (multi ? k + ln : o.key), label: multi ? lineLabel(k, ln, g) : o.label, market: o.family, short: o.family, p_est: p, conf: confOf(p), min_odd_est: +(1.02 / p).toFixed(2), best_odd: null };
 }));
+const progSels = g => ((g.estatisticas || {}).prognosticos || []).flatMap(gr => gr.linhas.filter(r => r.s && r.p > 0).map(r => ({ sel: r.s, label: r.l,
+  market: gr.grupo, short: gr.grupo, p_est: r.p, conf: confOf(r.p), min_odd_est: +(1.02 / r.p).toFixed(2), best_odd: null })));
 const allSels = g => { const es = espSels(g), seen = new Set(es.map(x => x.sel));
-  return es.concat(ladSels(g).filter(x => !seen.has(x.sel) && seen.add(x.sel)), g.markets.flatMap(m => m.selections.map(s => ({ ...s, line: m.line })))); };
+  return es.concat(ladSels(g).filter(x => !seen.has(x.sel) && seen.add(x.sel)), progSels(g).filter(x => !seen.has(x.sel) && seen.add(x.sel)),
+    g.markets.flatMap(m => m.selections.map(s => ({ ...s, line: m.line })))); };
 const pickOf = id => data.selecao.apostas.find(p => p.game_id === id);
 const confDots = c => `<span class="conf ${c}">${[0, 1, 2].map(i => `<i class="${i < { Alta: 3, 'Média': 2, Baixa: 1 }[c] ? 'on' : ''}"></i>`).join('')} ${c === 'Média' ? 'Média' : c}</span>`;
 
@@ -1006,6 +1017,17 @@ function contaTable(g) {
   return `<table><thead><tr><th></th><th class="r">${esc(g.home)}${stLocal ? ' em casa' : ''}</th><th class="r">${esc(g.away)}${stLocal ? ' fora' : ''}</th></tr></thead>
     <tbody>${ST_CONTA.map(([k, l]) => `<tr><td>${l}</td>${cell(H && H[k])}${cell(A && A[k])}</tr>`).join('')}</tbody></table>`;
 }
+let stGrupo = 0;  // separador escolhido em «Todos os prognósticos»
+function progTable(g) {
+  const PG = g.estatisticas.prognosticos, gr = PG[Math.min(stGrupo, PG.length - 1)];
+  return `<table class="st-pg"><thead><tr><th>Prognóstico</th><th class="r">Prob.</th><th class="r">Odd justa</th><th class="r">Entra a</th><th></th></tr></thead>
+    <tbody>${gr.linhas.map(r => { const low = r.p > 0.85, alvo = r.p >= 0.74 && r.p <= 0.80;  /* linha-alvo do boletim (consultor.PICK_MIN/MAX) */
+      return `<tr class="${low ? 'fraca' : ''}"><td>${esc(r.l)}${r.c ? '' : '<small>estimativa</small>'}${r.n ? `<small>${esc(r.n)}</small>` : ''}</td>
+        <td class="r"><b>${pc(r.p)}</b>${alvo ? '<small class="alvo" title="Na linha-alvo do boletim (74–80%)">alvo</small>' : ''}</td>
+        <td class="r">${r.p > 0 ? fmt(1 / r.p) : '–'}</td><td class="r">${low ? '<small title="A odd fica abaixo de 1,20">&lt; 1,20</small>' : r.p > 0 ? fmt(1.02 / r.p) : '–'}</td>
+        <td class="r">${r.s && !finished(g) ? `<button class="btn ghost small st-add" data-add="${esc(g.id)}" data-sel="${esc(r.s)}" aria-label="Juntar ${esc(r.l)} ao boletim">+</button>` : ''}</td></tr>`; }).join('')}</tbody></table>
+    <p class="st-small">«Estimativa»: sai só dos golos esperados, sem teste fora da amostra. As outras linhas são os mercados do especialista, calibrados com 5 épocas. «Alvo» é a faixa de onde sai o boletim (74–80%); acima de 85% a odd fica abaixo de 1,20, a tua regra.</p>`;
+}
 function statsBlock(g) {
   const e = g.estatisticas, H = e.casa, A = e.fora, P = e.placares, M = e.mercado;
   const tab = !g.taca && (data.tabelas || {})[g.div];
@@ -1020,6 +1042,9 @@ function statsBlock(g) {
         Mais de 2,5 golos ${pc(P.o25)} · ambas marcam ${pc(P.btts)}.</p>
       <p class="st-lab">Resultados mais prováveis</p><div class="st-scores">${P.top.map(s => `<span><b>${esc(s.s)}</b>${pc(s.p)}</span>`).join('')}</div></div>`;
   }
+  const PG = e.prognosticos || [];
+  if (PG.length) h += `<p class="st-lab">Todos os prognósticos</p><div class="seg st-seg st-tabs" id="stProg">${PG.map((gr, i) => `<button aria-pressed="${i === Math.min(stGrupo, PG.length - 1)}">${esc(gr.grupo)}</button>`).join('')}</div>
+    <div class="st-tbl" id="stProgT">${progTable(g)}</div>`;
   if (e.resumo && e.resumo.length) h += `<ul class="reads">${e.resumo.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
   const ex = e.esperado || {}, lg = e.liga || {};
   const exRows = [['Golos', ex.golos, lg.golos], ['Golos 1.ª parte', ex.g1, lg.g1], ['Cantos', ex.cantos, lg.cantos], ['Amarelos', ex.amarelos, lg.amarelos]].filter(r => r[1] != null);
@@ -1049,6 +1074,13 @@ function statsBlock(g) {
   return h;
 }
 function bindStats(g) {
+  const pg = $('#stProg');
+  if (pg) pg.onclick = ev => {
+    if (ev.target.tagName !== 'BUTTON') return;
+    stGrupo = [...pg.children].indexOf(ev.target);
+    pg.querySelectorAll('button').forEach((x, i) => x.setAttribute('aria-pressed', String(i === stGrupo)));
+    $('#stProgT').innerHTML = progTable(g);
+  };
   const seg = $('#stSeg');
   if (!seg) return;
   seg.onclick = ev => {
