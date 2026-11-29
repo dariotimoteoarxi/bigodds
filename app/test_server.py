@@ -87,6 +87,12 @@ assert ESP_SEL.match("esp:c+10.5") and ESP_SEL.match("esp:fav") and not ESP_SEL.
 print("especialista ok")
 
 # --- árbitro como filtro ---
+from consultor import team_games, summary
+_tg = team_games([{"Date": "01/11/2026", "HomeTeam": "A", "AwayTeam": "B", "FTHG": "1", "FTAG": "0", "HC": "6", "AC": "2", "HY": "1", "AY": "3"},
+                  {"Date": "08/11/2026", "HomeTeam": "C", "AwayTeam": "A", "FTHG": "0", "FTAG": "0", "HC": "5", "AC": "3"}], "A")
+_sm = summary(_tg)
+assert (_sm["cf"], _sm["ca"], _sm["yf"], _sm["ya"]) == (4.5, 3.5, 1.0, 3.0), _sm  # cartões só do jogo que os tem
+print("médias de cantos e cartões ok")
 from consultor import referee_profile
 base = [{"HY": "2", "AY": "2", "HF": "10", "AF": "10", "Referee": "Outro"} for _ in range(100)]
 brando = [{"HY": "0", "AY": "1", "HF": "12", "AF": "12", "Referee": "Brando"} for _ in range(30)]

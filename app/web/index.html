@@ -180,6 +180,29 @@
   .sheet h3 { font: 600 19px var(--serif); margin: 22px 0 6px; }
   .sheet .sub { color: var(--muted); margin: 0 0 16px; }
   .close { position: absolute; right: 16px; top: 14px; background: var(--raised); border: 0; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; }
+  .gpick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--raised); border: 1px solid rgba(198, 244, 50, .26);
+    border-radius: var(--r); padding: 14px 16px; margin: 12px 0; box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .9); }
+  .gpick small { display: block; color: var(--muted); font-size: 12px; } .gpick b { display: block; font-size: 18px; margin: 2px 0 6px; }
+  .gpick span { color: var(--lime); font-weight: 600; font-size: 14px; } .gpick .ring { width: 76px; height: 76px; } .gpick .ring svg { width: 76px; height: 76px; }
+  .pbar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; margin: 16px 0 8px; }
+  .pbar i { background: var(--line); } .pbar i.on { background: var(--lime); }
+  .plab { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; font-size: 12px; color: var(--muted); }
+  .plab span:nth-child(2) { text-align: center; } .plab span:nth-child(3) { text-align: right; }
+  .plab b { display: block; font: 600 17px var(--tech); color: var(--ink); } .plab .on b { color: var(--lime); }
+  .gtabs { margin: 18px 0 6px; } .gtabs button { flex: 1; }
+  .cmphead { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 8px; }
+  .cmphead b { display: block; font-size: 15px; } .cmphead small { color: var(--muted); font-size: 12px; } .cmphead .r { text-align: right; } .cmphead .r .form { justify-content: flex-end; }
+  .cmp { display: grid; grid-template-columns: 44px 1fr 1fr 44px; grid-template-areas: "vh t t va" "vh bl br va"; column-gap: 4px; row-gap: 3px; align-items: center; padding: 7px 0; }
+  .cmp .t { grid-area: t; text-align: center; font-size: 12px; color: var(--muted); }
+  .cmp .v { grid-area: vh; font: 600 15px var(--tech); color: var(--muted); } .cmp .v.r { grid-area: va; text-align: right; } .cmp .v.on { color: var(--ink); }
+  .cmp .b { grid-area: br; height: 6px; background: rgba(255, 255, 255, .04); border-radius: 3px; overflow: hidden; } .cmp .b.l { grid-area: bl; transform: scaleX(-1); }
+  .cmp .b i { display: block; height: 100%; background: var(--faint); border-radius: 3px; } .cmp .b i.on { background: var(--lime); }
+  .expect { margin: 12px 0 4px; padding: 10px 12px; border-radius: var(--r-sm); background: #0F2419; font-size: 14px; color: var(--muted); }
+  .expect span { display: block; font-size: 12px; margin-bottom: 2px; } .expect b { color: var(--ink); font-family: var(--tech); }
+  .refbox { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--r-sm); padding: 12px 14px; }
+  .refbox small { display: block; color: var(--muted); font-size: 12px; } .refbox .r { text-align: right; } .refbox .r b { font: 600 20px var(--tech); }
+  .refbox p { grid-column: 1 / -1; margin: 4px 0 0; font-size: 13px; color: var(--muted); } .refbox p.st { color: var(--amber); }
+  .h2h { list-style: none; padding: 0; margin: 0; } .h2h li { padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; } .h2h li:last-child { border-bottom: 0; }
   .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
   .vs .team { background: var(--raised); border-radius: var(--r-sm); padding: 12px; }
   .vs .team b { display: block; font-size: 15px; }
@@ -1030,14 +1053,43 @@ function espBlock(g) {
       <span class="meta" style="color:#C9D2C8">${esc(s.texto)}</span>${s.onde ? `<span class="meta">${esc(s.onde)}</span>` : ''}
     </div>`).join('')}</div>`;
 }
+// ---- ficha do jogo: blocos visuais ----
+// 1X2 numa barra: o resultado mais provável aceso, os outros em tons neutros
+function probBar(g) {
+  const m = g.markets.find(x => x.key === '1x2' || /1X2/.test(x.title)); if (!m) return '';
+  const ss = ['1', 'X', '2'].map(k => m.selections.find(x => x.short === k)).filter(Boolean); if (ss.length < 3) return '';
+  const tot = ss.reduce((a, x) => a + x.p, 0), ps = ss.map(x => x.p / tot), top = ps.indexOf(Math.max(...ps));
+  const names = [g.home, 'Empate', g.away], mp = g.analise && g.analise.model.p;
+  const far = mp && ['1x2:1', '1x2:X', '1x2:2'].some((k, i) => Math.abs(mp[k] - ps[i]) >= 0.07);
+  return `<div class="pbar" role="img" aria-label="${names.map((n, i) => `${n} ${pc(ps[i])}`).join(', ')}">${ps.map((p, i) => `<i class="${i === top ? 'on' : ''}" style="flex:${p}"></i>`).join('')}</div>
+    <div class="plab">${ps.map((p, i) => `<span class="${i === top ? 'on' : ''}"><b>${pc(p)}</b>${esc(names[i])}</span>`).join('')}</div>
+    <p class="meta" style="margin:6px 0 0">Pelas odds das casas.${far ? ` Os números da época dão ${['1x2:1', '1x2:X', '1x2:2'].map(k => pc(mp[k])).join(' · ')}.` : ''}</p>`;
+}
+// frente a frente: barras espelhadas; o lado com vantagem fica aceso (menos é melhor nos sofridos)
+function compareBlock(g) {
+  const a = g.analise; if (!a) return '';
+  const H = a.teams[g.home].total || {}, A = a.teams[g.away].total || {}, mu = g.mu || {};
+  const rows = [['Golos marcados', 'gm', 1], ['Golos sofridos', 'gs', -1], ['xG criado', 'xgf', 1], ['xG concedido', 'xga', -1],
+    ['Cantos a favor', 'cf', 1], ['Cantos contra', 'ca', -1], ['Amarelos', 'yf', 0]].filter(([, k]) => H[k] != null && A[k] != null);
+  const row = ([t, k, dir]) => { const h = H[k], w = A[k], mx = Math.max(h, w) || 1, best = dir && h !== w ? ((h > w) === (dir > 0) ? 'h' : 'a') : '';
+    return `<div class="cmp"><span class="v ${best === 'h' ? 'on' : ''}">${fmt(h, 1)}</span><span class="t">${t}</span><span class="v r ${best === 'a' ? 'on' : ''}">${fmt(w, 1)}</span>
+      <span class="b l"><i class="${best === 'h' ? 'on' : ''}" style="width:${h / mx * 100}%"></i></span><span class="b"><i class="${best === 'a' ? 'on' : ''}" style="width:${w / mx * 100}%"></i></span></div>`; };
+  const fm = t => `<div class="form">${a.teams[t].forma.map(f => `<span class="${f.r}" title="${esc(f.s + ' ' + (f.loc === 'C' ? 'em casa' : 'fora') + ' vs ' + f.opp)}">${f.r}</span>`).join('')}</div>`;
+  const tb = t => { const x = a.teams[t].tabela; return x ? `${x.pos}.º · ${x.pts} pts` : ''; };
+  return `<div class="cmphead"><div><b>${esc(g.home)}</b><small>${tb(g.home)}</small>${fm(g.home)}</div><div class="r"><b>${esc(g.away)}</b><small>${tb(g.away)}</small>${fm(g.away)}</div></div>
+    <p class="meta" style="margin:0 0 6px">Médias por jogo na época (${H.j || 0} e ${A.j || 0} jogos).</p>${rows.map(row).join('')}
+    ${mu.hg != null ? `<div class="expect"><span>Para este jogo espero</span><b>${fmt(mu.hg, 1)} – ${fmt(mu.ag, 1)}</b> golos${mu.hc != null ? ` · <b>${fmt(mu.hc, 1)} – ${fmt(mu.ac, 1)}</b> cantos` : ''}${mu.y != null ? ` · <b>${fmt(mu.y, 1)}</b> amarelos no total` : ''}</div>` : ''}`;
+}
+function refBlock(g) {
+  const r = g.analise && g.analise.arbitro;
+  if (!r) return g.referee ? `<p class="meta">Árbitro: ${esc(g.referee)} (ainda sem jogos suficientes para o perfil).</p>` : '';
+  return `<div class="refbox"><div><b>${esc(r.nome)}</b><small>${r.jogos} jogos com cartões registados</small></div>
+    <div class="r"><b>${r.amarelos_jogo != null ? fmt(r.amarelos_jogo, 1) : '–'}</b><small>amarelos por jogo</small></div>
+    <p class="${r.tipo === 'normal' ? '' : 'st'}">${r.tipo === 'brando' ? 'Brando: mostra menos cartões por falta do que a média da liga.' : r.tipo === 'rigoroso' ? 'Rigoroso: mostra mais cartões por falta do que a média da liga.' : 'Critério na média da liga.'}</p></div>`;
+}
+const h2hBlock = g => g.analise && g.analise.h2h.length ? `<ul class="h2h">${g.analise.h2h.slice().reverse().map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="meta">Sem confrontos nas duas últimas épocas.</p>';
 function gameSheet(id) {
   const g = data.games.find(x => x.id === id), a = g.analise, pk = pickOf(id);
-  const team = t => { const x = a.teams[t], tb = x.tabela || {}, tot = x.total || {}, loc = x.local || {};
-    return `<div class="team"><b>${esc(t)}</b><span class="pos">${tb.pos ? `${tb.pos}.º · ${tb.pts} pts · ${tb.j} jogos` : 'sem jogos'}</span>
-      <div class="form">${x.forma.map(f => `<span class="${f.r}" title="${esc(f.s + ' ' + (f.loc === 'C' ? 'em casa' : 'fora') + ' vs ' + f.opp)}">${f.r}</span>`).join('')}</div>
-      <div class="stat">Golos por jogo <b>${fmt(tot.gm ?? 0, 1)} – ${fmt(tot.gs ?? 0, 1)}</b></div>
-      <div class="stat">xG por jogo <b>${tot.xgf != null ? fmt(tot.xgf, 1) + ' – ' + fmt(tot.xga, 1) : '–'}</b></div>
-      <div class="stat">${t === g.home ? 'Em casa' : 'Fora'} <b>${loc.j ? fmt(loc.gm, 1) + ' – ' + fmt(loc.gs, 1) : '–'}</b></div></div>`; };
   const odds = g.markets.map(m => { const books = [...new Set(m.selections.flatMap(s => s.offers.map(o => o.book)))];
     return `<table><thead><tr><th>${esc(m.title)}</th>${m.selections.map(s => `<th>${esc(s.short)}</th>`).join('')}</tr></thead><tbody>
       ${books.map(b => `<tr><td>${esc(b)}</td>${m.selections.map(s => { const o = s.offers.find(x => x.book === b); return `<td>${o ? fmt(o.odd) : '–'}</td>`; }).join('')}</tr>`).join('')}
@@ -1045,19 +1097,31 @@ function gameSheet(id) {
   openSheet(`<div class="grab"></div><p class="eyebrow">${hm(g.kickoff)} · ${esc(g.league)}</p>
     <h2>${esc(g.home)} – ${esc(g.away)}</h2>
     ${liveBox(g)}
-    <p class="sub">${pk ? `Aconselhada: <b style="color:var(--lime)">${esc(pk.label)}</b> a partir de ${fmt(pk.min_odd)} · ${pc(pk.p)} de acerto estimado.` : 'Não está na seleção do dia. Podes registar qualquer aposta em baixo.'}</p>
+    ${pk ? `<div class="gpick"><div><small>A minha aposta para este jogo</small><b>${esc(pk.label)}</b><span>entra com ${fmt(Math.max(ODD_FLOOR, pk.min_odd))}+</span></div>${ring(pk.p)}</div>` : ''}
+    ${probBar(g)}
+    <p class="sub">${pk ? '' : 'Não está na seleção do dia. Podes registar qualquer aposta em baixo.'}</p>
     ${g.nota ? `<div class="note"><b>Notícias:</b> ${esc(g.nota)}</div>` : ''}
     ${g.taca && g.mk_fonte === 'odds' ? `<div class="note"><b>Taça europeia:</b> com as odds das casas (The Odds API), como nos campeonatos. Sem cantos, que não há nos dados das taças.</div>` : ''}
     ${g.taca && g.mk_fonte !== 'odds' ? `<div class="note"><b>Taça europeia:</b> as percentagens têm a correção europeia por mercado, testada em 521 jogos entre clubes das 6 ligas (no teste de 2025/26–2026/27 acertou o mostrado ou mais); sem cantos, que não há nos dados das taças. Sem odds públicas: escreve a odd da tua casa no caça-valor.</div>` : ''}
     ${g.alerta ? `<div class="note warn"><b>Atenção:</b> ${esc(g.alerta.texto)}</div>` : ''}
     ${onzesNote(g)}
-    <h3>Os meus mercados</h3><div class="field" style="margin:0 0 6px"><label>A tua casa</label><div class="seg" id="mybook">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === myBook()}">${b}</button>`).join('')}</div></div>${howto('Acerto estimado e calibrado com 5 épocas de resultados. Não há odds públicas destes mercados: entra só se a tua casa pagar pelo menos a odd mínima.')}
+    <div class="seg gtabs" role="tablist">${[['mercados', 'Mercados'], ['equipas', 'Equipas'], ['leitura', 'Leitura']].map(([k, t]) => `<button role="tab" data-gtab="${k}" aria-pressed="${k === gTab}">${t}</button>`).join('')}</div>
+    <div data-gpane="mercados"${gTab === 'mercados' ? '' : ' hidden'}>
+    <div class="field" style="margin:0 0 6px"><label>A tua casa</label><div class="seg" id="mybook">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === myBook()}">${b}</button>`).join('')}</div></div>${howto('Acerto estimado e calibrado com 5 épocas de resultados. Não há odds públicas destes mercados: entra só se a tua casa pagar pelo menos a odd mínima.')}
     ${cacaValor(g)}
-    <h3>Leitura por mercado</h3>${espBlock(g)}
-    ${a ? `<div class="vs">${team(g.home)}${team(g.away)}</div>
-      <h3>A minha leitura</h3><ul class="reads">${a.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-    <details><summary>Outros mercados (1X2, golos 2,5, handicap) e odds das casas</summary>${g.markets.map(m => marketBlock(g, m)).join('')}${odds}</details>`);
+    <h3>Leitura por mercado</h3>${espBlock(g)}</div>
+    <div data-gpane="equipas"${gTab === 'equipas' ? '' : ' hidden'}>
+    ${a ? compareBlock(g) : '<p class="meta">Sem números da época para estas equipas (clube de fora das 6 ligas ou início de época).</p>'}
+    ${refBlock(g) ? `<h3>Árbitro</h3>${refBlock(g)}` : ''}
+    <h3>Confrontos diretos</h3>${h2hBlock(g)}</div>
+    <div data-gpane="leitura"${gTab === 'leitura' ? '' : ' hidden'}>
+    ${a ? `<ul class="reads">${a.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    <details><summary>Outros mercados (1X2, golos 2,5, handicap) e odds das casas</summary>${g.markets.map(m => marketBlock(g, m)).join('')}${odds}</details></div>`);
 }
+let gTab = 'mercados';
+document.addEventListener('click', e => { const b = e.target.closest('[data-gtab]'); if (!b) return; gTab = b.dataset.gtab;
+  b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  document.querySelectorAll('[data-gpane]').forEach(p => p.hidden = p.dataset.gpane !== gTab); });
 
 /* ---------- REGISTAR (qualquer aposta) ---------- */
 function selFor(id, selId) {

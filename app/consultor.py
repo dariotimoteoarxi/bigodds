@@ -35,7 +35,9 @@ def team_games(rows, team):
         out.append({"date": datetime.strptime(r["Date"], "%d/%m/%Y"), "home": home,
                     "opp": r["AwayTeam"] if home else r["HomeTeam"],
                     "gf": f(r, "FTHG" if home else "FTAG"), "ga": f(r, "FTAG" if home else "FTHG"),
-                    "xgf": f(r, "HxG" if home else "AxG"), "xga": f(r, "AxG" if home else "HxG")})
+                    "xgf": f(r, "HxG" if home else "AxG"), "xga": f(r, "AxG" if home else "HxG"),
+                    "cf": f(r, "HC" if home else "AC"), "ca": f(r, "AC" if home else "HC"),
+                    "yf": f(r, "HY" if home else "AY"), "ya": f(r, "AY" if home else "HY")})
     return sorted(out, key=lambda g: g["date"])
 
 
@@ -121,7 +123,12 @@ def summary(gs, home_only=None):
             "xgf": round(sum(g["xgf"] for g in xs) / len(xs), 2) if xs else None,
             "xga": round(sum(g["xga"] for g in xs) / len(xs), 2) if xs else None,
             "sorte_m": round(sum(g["gf"] - g["xgf"] for g in xs), 1) if xs else None,
-            "sorte_s": round(sum(g["ga"] - g["xga"] for g in xs), 1) if xs else None}
+            "sorte_s": round(sum(g["ga"] - g["xga"] for g in xs), 1) if xs else None,
+            **{k: avg([g[k] for g in gs if g.get(k) is not None]) for k in ("cf", "ca", "yf", "ya")}}
+
+
+def avg(xs):
+    return round(sum(xs) / len(xs), 1) if xs else None
 
 
 def dec(x, spec):
@@ -204,7 +211,7 @@ def analysis(game, rows, prev_rows, bank):
                    "stake": round(OPINION_STAKE * bank, 2)}
     return {"teams": teams, "h2h": h2h, "model": {"lh": round(lh, 2), "la": round(la, 2),
             "p": {k: round(v, 3) for k, v in probs.items()}, "top": top, "top_p": top_p},
-            "notes": notes, "opinion": opinion}
+            "notes": notes, "opinion": opinion, "arbitro": referee_profile(prev_rows + rows, game.get("referee"))}
 
 
 # --- seleção do dia -------------------------------------------------------------
