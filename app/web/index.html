@@ -558,6 +558,9 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .tip.compact .foot { border-top: 0; padding-top: 0; }
   .tip.compact.live { opacity: 1; }
+  .sk { display: block; border-radius: 8px; background: var(--raised); animation: skpulse 1.4s ease-in-out infinite; }
+  @keyframes skpulse { 50% { opacity: .45; } }
+  .skrow { display: grid; grid-template-columns: 50px minmax(0, 1fr) 132px; gap: 12px; align-items: center; }
   .listhead { display: flex; align-items: baseline; justify-content: space-between; margin: 2px 2px 6px; font-size: 13px; color: var(--muted); }
   .linkbtn { background: none; border: 0; padding: 6px 0; font: 600 14px var(--sans); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
   .hojetabs { display: flex; } .hojetabs button { flex: 1 1 auto; min-width: 0; padding: 12px 3px; font-size: 14px; } .hojetabs .tn { font-size: 11px; margin-left: 1px; }
@@ -957,7 +960,7 @@ function renderHoje() {
   const expectedHits = tips.reduce((s, t) => s + t.p.p, 0);
   const next = upcoming[0];
   $('#hoje').innerHTML = `<div class="hero"><div class="hero-grid"><div><p class="eyebrow">${hello}</p>${head}
-      ${n ? `<p class="hero-meta">${next ? `Próxima: <b>${dayLabel(next.g.kickoff).toLowerCase()} às ${hm(next.g.kickoff)}</b>` : 'Os jogos já começaram'}${sel.publicado ? ` · <span title="${esc(sel.versao)}. Não muda quando atualizas: se eu rever uma aposta, aparece marcada e digo porquê.">publicado às ${hm(sel.publicado)}, fixo</span>` : ''}</p>` : ''}</div>
+      ${n ? `<p class="hero-meta">${next ? `Próxima <b>${dayLabel(next.g.kickoff) === 'Hoje' ? '' : dayLabel(next.g.kickoff).toLowerCase() + ' '}às ${hm(next.g.kickoff)}</b>${untilKo(next.g.kickoff)}` : 'Os jogos já começaram'}${sel.publicado ? ` · <span title="${esc(sel.versao)}. Não muda quando atualizas: se eu rever uma aposta, aparece marcada e digo porquê.">fixo desde as ${hm(sel.publicado)}</span>` : ''}</p>` : ''}</div>
       ${n ? dayRings(tips) : ''}</div>
     ${n ? `<div class="daybar"><div><b>${pc(expectedHits / n)}</b><span>acerto</span></div>
       <div><b>${eur(stakeSum)}</b><span>a apostar</span></div>
@@ -1075,6 +1078,8 @@ const teamsCell = (g, extra = '') => { const l = g.live && g.live.estado !== 'pr
 // botão da aposta (como o botão de odd das apps de apostas): mercado, acerto e odd mínima num só toque
 const pickBtn = (label, p, minOdd, rec) => `<span class="pickbtn${rec ? ' rec' : ''}"><small>${esc(label)}</small><span class="pv"><b>${pc(p)}</b>${minOdd ? `<em>${fmt(Math.max(ODD_FLOOR, minOdd))}+</em>` : ''}</span></span>`;
 let openTips = null;  // apostas abertas no Hoje (a próxima abre sozinha da 1.ª vez)
+// "daqui a 2 h 10" até ao próximo jogo (só se for nas próximas 12 h)
+const untilKo = ko => { const m = Math.round((new Date(ko) - Date.now()) / 60000); return m > 0 && m < 720 ? ` · daqui a ${m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` : `${m} min`}` : ''; };
 function tipCard(p, g, now, lead) {
   const started = new Date(g.kickoff) <= now, key = g.id + '|' + p.sel;
   openTips = openTips || new Set();
@@ -2305,7 +2310,8 @@ function splash(on) {
 }
 splash(true);
 async function load(quiet = false) {
-  if (!quiet) $('#hoje').innerHTML = '<div class="empty"><h3>A analisar os jogos…</h3>Leio as odds, a época de cada equipa e as notícias.</div>';
+  if (!quiet) $('#hoje').innerHTML = `<div class="hero" aria-busy="true"><p class="eyebrow">A analisar os jogos de hoje…</p><i class="sk" style="width:70%;height:30px"></i><i class="sk" style="width:55%;height:14px;margin-top:10px"></i>
+    <i class="sk" style="width:100%;height:58px;margin-top:20px;border-radius:12px"></i></div>${'<div class="tip compact skrow"><i class="sk" style="width:44px;height:30px"></i><span><i class="sk" style="width:70%;height:14px"></i><i class="sk" style="width:55%;height:14px;margin-top:8px"></i></span><i class="sk" style="width:132px;height:52px;border-radius:12px"></i></div>'.repeat(4)}`;
   try {
     const [d, b] = await Promise.all([api('/api/agenda?banca=' + bank()), api('/api/apostas').catch(() => ({ bets: [] }))]);
     data = d; const today = new Date().toLocaleDateString('sv-SE');
