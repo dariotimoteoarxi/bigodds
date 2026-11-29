@@ -558,6 +558,11 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .tip.compact .foot { border-top: 0; padding-top: 0; }
   .tip.compact.live { opacity: 1; }
+  .search { width: 100%; height: 42px; margin: 10px 0 2px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 15px var(--sans); }
+  .search:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .noresult { margin: 16px 2px; } #jogos .row[hidden], #jogos .day[hidden] { display: none !important; }
+  .emptyday { margin: 8px 0; padding: 18px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line-soft); }
+  .emptyday b { font: 700 18px var(--serif); } .emptyday p { margin: 6px 0 12px; color: var(--muted); font-size: 14px; } .emptyday .acts { display: flex; flex-wrap: wrap; gap: 8px; }
   .sk { display: block; border-radius: 8px; background: var(--raised); animation: skpulse 1.4s ease-in-out infinite; }
   @keyframes skpulse { 50% { opacity: .45; } }
   .skrow { display: grid; grid-template-columns: 50px minmax(0, 1fr) 132px; gap: 12px; align-items: center; }
@@ -933,7 +938,8 @@ function hojeTabs(tips, now) {
     .filter(([k, , n]) => k === 'apostas' || n);
   if (!tabs.some(([k]) => k === hojeTab)) hojeTab = 'apostas';
   const body = {
-    apostas: () => !tips.length ? '<div class="note">Hoje não há apostas que passem o meu critério. Vê o Maior risco ou volta mais logo.</div>'
+    apostas: () => !tips.length ? `<div class="emptyday"><b>Hoje nenhuma aposta passa o meu critério.</b><p>Prefiro não inventar. Ainda podes ver:</p>
+        <div class="acts"><button class="btn ghost small" data-htab="odd150">Odds 1,50+</button><button class="btn ghost small" data-htab="risco">Maior risco</button><button class="btn ghost small" data-view-link="jogos">Todos os jogos</button></div></div>`
       : (later.length ? `<div class="listhead"><span>${later.length} por começar</span><button class="linkbtn" data-dayreg>Registar todas</button></div>` : '')
       + later.map(({ p, g }, i) => tipCard(p, g, now, i === 0)).join('') + (started.length ? `<h3 class="section-title" style="font-size:18px;margin-top:22px">Já a decorrer ou terminadas</h3>${started.map(({ p, g }) => tipCard(p, g, now)).join('')}` : ''),
     multiplas: () => howto('Juntar apostas multiplica a odd, mas também o risco. O número grande é a probabilidade de acertar tudo. Uso só as apostas mais seguras do dia, uma por jogo.')
@@ -1189,6 +1195,7 @@ function renderJogos() {
   const shown = data.games.filter(g => league === 'Todas' || g.league === league);
   const count = l => l === 'Todas' ? data.games.length : data.games.filter(g => g.league === l).length;
   let html = `<h2 class="section-title">Jogos</h2>${viewSwitch('jogos')}
+    <input id="gq" class="search" type="search" placeholder="Procurar equipa" value="${esc(qTeam)}" aria-label="Procurar equipa" autocomplete="off">
     <div class="chips lchips" role="tablist">${leagues.map(l => `<button aria-pressed="${l === league}" data-league="${esc(l)}">${l === 'Todas' ? '' : flag(l, 16)}${esc(LEAGUE_SHORT[l] || l)}<small>${count(l)}</small></button>`).join('')}</div>`;
   let last = '';
   for (const g of shown) {
@@ -1198,7 +1205,21 @@ function renderJogos() {
   }
   $('#jogos').innerHTML = html;
   motion($('#jogos'));
+  filterRows();
 }
+// procura por equipa: esconde as linhas que não batem (sem redesenhar, para não perder o teclado)
+let qTeam = '';
+function filterRows() {
+  const q = deaccent(qTeam.trim()), list = $('#jogos');
+  list.querySelectorAll('.row').forEach(r => { r.hidden = !!q && !deaccent(r.querySelector('.teams').innerText).includes(q); });
+  list.querySelectorAll('.day').forEach(d => { let n = d.nextElementSibling, any = false;
+    while (n && !n.classList.contains('day')) { if (n.classList.contains('row') && !n.hidden) any = true; n = n.nextElementSibling; }
+    d.hidden = !any; });
+  let none = list.querySelector('.noresult');
+  if (q && !list.querySelector('.row:not([hidden])')) { if (!none) list.insertAdjacentHTML('beforeend', '<p class="noresult meta">Nenhum jogo com esse nome nos próximos dias com odds. Vê o Calendário para jogos mais à frente.</p>'); }
+  else if (none) none.remove();
+}
+document.addEventListener('input', e => { if (e.target.id === 'gq') { qTeam = e.target.value; filterRows(); } });
 
 function marketBlock(g, m) {
   const best = Math.max(...m.selections.map(s => s.p_est));
@@ -2293,7 +2314,7 @@ async function pollLive() {
     await espnRefresh();
     for (const g of data.games) if (g.live && goals[g.id] !== null && g.live.hg + g.live.ag > goals[g.id]) g._goal = Date.now();  // golo agora
     const changed = sig() !== before;
-    if (changed && !document.body.classList.contains('open')) { renderHoje(); renderAoVivo(); renderJogos(); renderCalendario(); if (bets) renderBoletins(); }
+    if (changed && !document.body.classList.contains('open')) { renderHoje(); renderAoVivo(); if (document.activeElement?.id !== 'gq') renderJogos(); renderCalendario(); if (bets) renderBoletins(); }
     notifyLive(); betEvents(); notifyOnzes(); remind(live._lembretes);
   } catch (e) { /* sem rede: tenta no próximo minuto */ }
 }
