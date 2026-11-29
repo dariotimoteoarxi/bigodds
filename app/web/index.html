@@ -420,9 +420,13 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .hi140 span { grid-column: 1 / -1; font-size: 12px; color: var(--faint); }
   .hi140 b { color: var(--ink); font-weight: 600; } .hi140 em { font-style: normal; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .valchk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 2px; } .valchk .oddchk { width: 118px; }
-  .cv .cvt { margin: 14px 0 4px; font: 600 11px var(--tech); color: var(--faint); }
-  .lad { display: grid; grid-template-columns: minmax(0, 1fr) 40px 70px 72px; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
-  .lad .pc { font: 600 13px var(--tech); text-align: right; } .lad .fair { font: 500 12px var(--tech); color: var(--faint); text-align: right; }
+  .cv .cvt { margin: 18px 0 2px; padding: 6px 10px; border-radius: 8px; background: var(--raised); font: 600 13px var(--sans); color: var(--muted); }
+  .lad { display: grid; grid-template-columns: minmax(0, 1fr) 58px 76px; grid-template-areas: "n p i" "n f i"; align-items: center; column-gap: 10px; padding: 10px 0;
+    border-bottom: 1px solid var(--line-soft); font-size: 15px; }
+  .lad .name { grid-area: n; font-weight: 500; line-height: 1.25; }
+  .lad .pc { grid-area: p; font: 700 17px var(--serif); text-align: right; font-variant-numeric: tabular-nums; }
+  .lad .fair { grid-area: f; font: 500 12px var(--sans); color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; }
+  .lad .oddchk { grid-area: i; width: 76px; height: 38px; border-radius: 10px; text-align: center; font-size: 15px; }
   .lad.alvo .name::before { content: '● '; color: var(--lime); font-size: 10px; vertical-align: 2px; }
   .lad .chkout { grid-column: 1 / -1; font-size: 12px; } .lad.best { background: var(--lime-soft); border-radius: 10px; padding-inline: 8px; }
   .cvbest { margin: 10px 0 0; font-size: 14px; } .cvbest:empty { display: none; } .cvbest b { color: var(--lime); }
@@ -554,6 +558,17 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .tip.compact .foot { border-top: 0; padding-top: 0; }
   .tip.compact.live { opacity: 1; }
+  /* leitura por mercado: linhas que abrem */
+  .mkt details.opt { display: block; padding: 0 14px; }
+  .mkt details.opt > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) 52px 58px; gap: 10px; align-items: center; padding: 12px 0; cursor: pointer; }
+  .mkt details.opt > summary::-webkit-details-marker { display: none; }
+  .mkt details.opt .name { font-weight: 600; font-size: 15px; line-height: 1.25; color: var(--ink); }
+  .mkt details.opt .pc { color: var(--ink); } .mkt details.opt.low { opacity: .55; }
+  .mkt details.opt .pc { font: 700 18px var(--serif); text-align: right; font-variant-numeric: tabular-nums; }
+  .mkt details.opt .mo { font: 600 14px var(--serif); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .mkt details.opt[open] { padding-bottom: 14px; } .mkt details.opt > .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; } .mkt details.opt > .track { display: block; }
+  .mkt details.opt .why2 { color: var(--text2); line-height: 1.45; }
+  .mkt details.opt.top > summary .name::after { content: " · a melhor"; font-weight: 500; color: var(--lime); font-size: 13px; }
   .lvmin { display: inline-flex; align-items: center; gap: 5px; font: 700 15px var(--serif); color: var(--red); font-variant-numeric: tabular-nums; }
   .lvmin i { width: 7px; height: 7px; border-radius: 50%; background: var(--red); animation: pingred 1.4s infinite; }
   .lvmin.fim { color: var(--muted); }
@@ -1189,17 +1204,16 @@ function espBlock(g) {
   const es = espSels(g);
   if (!es.length) return '<p class="sub">Ainda não há jogos suficientes destas equipas para estes mercados.</p>';
   const best = Math.max(...es.map(s => s.p_est));
-  return `<div class="mkt">${es.map(s => `<div class="opt ${s.p_est === best ? 'top' : ''} ${s.min_odd_est < ODD_FLOOR ? 'low' : ''}">
-      <span class="name">${esc(s.label)}</span><span class="pc">${pc(s.p_est)}</span>
+  // uma linha por mercado (nome, acerto, odd mínima); o resto abre ao tocar; a melhor vem aberta
+  return `<div class="mkt">${es.map(s => `<details class="opt ${s.p_est === best ? 'top' : ''} ${s.min_odd_est < ODD_FLOOR ? 'low' : ''}"${s.p_est === best ? ' open' : ''}>
+      <summary><span class="name">${esc(s.label)}</span><span class="pc">${pc(s.p_est)}</span><span class="mo">${fmt(Math.max(ODD_FLOOR, s.min_odd_est))}+</span></summary>
       <span class="track ${s.conf}"><i style="width:${s.p_est * 100}%"></i></span>
-      <span class="meta">${confDots(s.conf)}<span>odd mínima <b>${fmt(s.min_odd_est)}</b></span>
-        ${s.hist ? `<span>histórico ${pc(s.hist.acerto)} em ${s.hist.n} jogos</span>` : ''}<span class="grow"></span>
-        <button class="btn ghost small" data-add="${esc(g.id)}" data-sel="${esc(s.sel)}" aria-label="Juntar ao boletim">+ Boletim</button>
-        <input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd?" data-chk="${esc(g.id)}" data-sel="${esc(s.sel)}" aria-label="Odd que a tua casa dá em ${esc(s.label)}">
-        <button class="btn ghost small" data-bet="${esc(g.id)}" data-sel="${esc(s.sel)}">Registar</button></span>
-      <span class="meta chkout" data-out="${esc(g.id + '|' + s.sel)}"></span>
-      <span class="meta" style="color:var(--text2)">${esc(s.texto)}</span>${s.onde ? `<span class="meta">${esc(s.onde)}</span>` : ''}
-    </div>`).join('')}</div>`;
+      <span class="meta">${confDots(s.conf)}${s.hist ? `<span>histórico ${pc(s.hist.acerto)} em ${s.hist.n} jogos</span>` : ''}</span>
+      <span class="meta why2">${esc(s.texto)}</span>${s.onde ? `<span class="meta">${esc(s.onde)}</span>` : ''}
+      <div class="tact"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(s.sel)}" aria-label="Odd que a tua casa dá em ${esc(s.label)}">
+        <button class="btn primary" data-bet="${esc(g.id)}" data-sel="${esc(s.sel)}">Registar</button><span class="meta chkout" data-out="${esc(g.id + '|' + s.sel)}"></span></div>
+      <button class="btn ghost small" data-add="${esc(g.id)}" data-sel="${esc(s.sel)}" style="margin-top:8px">+ Boletim</button>
+    </details>`).join('')}</div>`;
 }
 // ---- ficha do jogo: blocos visuais ----
 // 1X2 numa barra: o resultado mais provável aceso, os outros em tons neutros
@@ -1255,9 +1269,9 @@ function gameSheet(id) {
     ${onzesNote(g)}
     <div class="seg gtabs" role="tablist">${[['mercados', 'Mercados'], ['equipas', 'Equipas'], ['leitura', 'Leitura']].map(([k, t]) => `<button role="tab" data-gtab="${k}" aria-pressed="${k === gTab}">${t}</button>`).join('')}</div>
     <div data-gpane="mercados"${gTab === 'mercados' ? '' : ' hidden'}>
-    <div class="field" style="margin:0 0 6px"><label>A tua casa</label><div class="seg" id="mybook">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === myBook()}">${b}</button>`).join('')}</div></div>${howto('Acerto estimado e calibrado com 5 épocas de resultados. Não há odds públicas destes mercados: entra só se a tua casa pagar pelo menos a odd mínima.')}
+    <div class="field" style="margin:0 0 6px"><label>A tua casa</label><div class="seg" id="mybook">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === myBook()}">${b}</button>`).join('')}</div></div>
     ${cacaValor(g)}
-    <h3>Leitura por mercado</h3>${espBlock(g)}</div>
+    <h3>Leitura por mercado</h3>${howto('Acerto estimado e calibrado com 5 épocas de resultados. Não há odds públicas destes mercados: entra só se a tua casa pagar pelo menos a odd mínima.')}${espBlock(g)}</div>
     <div data-gpane="equipas"${gTab === 'equipas' ? '' : ' hidden'}>
     ${a ? compareBlock(g) : '<p class="meta">Sem números da época para estas equipas (clube de fora das 6 ligas ou início de época).</p>'}
     ${refBlock(g) ? `<h3>Árbitro</h3>${refBlock(g)}` : ''}
