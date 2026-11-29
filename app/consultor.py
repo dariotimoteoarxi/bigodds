@@ -419,6 +419,9 @@ from features import entry, features, league_entry, negbin_over, num, poisson_ov
 MODELS_FILE = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "data", "modelos.json")
 ODD_FLOOR, ODD_PREF = 1.20, 1.30      # regra do utilizador: nada abaixo de 1,20; de preferência 1,30 ou mais
 PICK_MIN, PICK_MAX = 0.74, 0.80  # linha-alvo: acerto calibrado 77–78% e odd mínima 1,28–1,38 (antes 72–85%, odds 1,20–1,25)
+# dentro da faixa, a linha mais perto de 77%: 20/10–28/11 52 de 92 apostas encostaram aos 80% (odd mín. 1,28) e
+# acertaram 80,8%; as de 74–79% acertaram 92,5% e pagam mais (odd mín. 1,32–1,38)
+PICK_TARGET = 0.77
 BLIND_MIN, BLIND_HIST = 0.90, 0.818    # boletim blindado: backtest 2025/26–2026/27, 77 dias, certo em 81,8%
 CONF_ALTA, CONF_MEDIA = 0.80, 0.74
 NAMES = {"ht+": "Golo na 1.ª parte", "g2+": "Golo na 2.ª parte", "hs": "Equipa da casa marca", "as": "Equipa de fora marca",
@@ -552,7 +555,7 @@ def especialista(game, rows, modelos, live=None):
                 p = max(0.03, p - REF_PENALTY)  # filtro de risco: o árbitro joga contra esta aposta
             scored.append((line, p, p_raw))
         # a linha dentro da faixa-alvo; sem nenhuma lá dentro, a mais próxima dela
-        line, p, p_raw = min(scored, key=lambda s: (max(PICK_MIN - s[1], s[1] - PICK_MAX, 0), -s[1]))
+        line, p, p_raw = min(scored, key=lambda s: (max(PICK_MIN - s[1], s[1] - PICK_MAX, 0), abs(s[1] - PICK_TARGET)))
         label = {"ht+": "1.ª parte: mais de 0,5 golos", "c+": f"Mais de {_lt(line)} cantos" if line else "",
                  "c-": f"Menos de {_lt(line)} cantos" if line else "", "y+": f"Mais de {_lt(line)} amarelos" if line else "",
                  "y-": f"Menos de {_lt(line)} amarelos" if line else "", "fav": f"{fav} ganha",
@@ -656,8 +659,10 @@ def stem(sel):
     return re.sub(r"[\d.]+$", "", sel)
 
 
-# fora do boletim, só na ficha do jogo: golo na 2.ª parte nem sempre existe na 22bet (faltou no Braga–Gil Vicente)
-NOT_PICKED = {"g2+"}
+# fora do boletim, só na ficha do jogo: golo na 2.ª parte nem sempre existe na 22bet (faltou no Braga–Gil Vicente);
+# golo na 1.ª parte acertou 12 em 18 (20/10–28/11, previsto 79%) e é o que as casas pagam pior (1,22–1,27)
+NOT_PICKED = {"g2+", "ht+"}
+NOT_PICKED_TACA = {"y-"}  # taças: amarelos "menos de" 3 em 5 e o teste europeu já mostrava mais cartões do que o modelo espera
 PRICE_MIN_N = 40  # odds registadas num mercado antes de o preço aprendido mexer na ordem
 
 
@@ -679,13 +684,14 @@ def selecao_especialista(games, today, n=4, precos=None):
     for g in games:
         if g["kickoff"][:10] != day or not g.get("especialista"):
             continue
-        ok = [o for o in g["especialista"] if not o.get("veto") and re.sub(r"[\d.]+$", "", o["key"]) not in NOT_PICKED]
+        fora = NOT_PICKED | (NOT_PICKED_TACA if g.get("taca") else set())
+        ok = [o for o in g["especialista"] if not o.get("veto") and re.sub(r"[\d.]+$", "", o["key"]) not in fora]
         cands = [o for o in ok if PICK_MIN <= o["p"] <= PICK_MAX]
         if cands:
-            top = min(cands, key=lambda o: (edge(o) < 0.02, -o["p"]))
+            top = min(cands, key=lambda o: (edge(o) < 0.02, abs(o["p"] - PICK_TARGET)))
             best.append({**top, "game_id": g["id"], "sel": "esp:" + top["key"], "market": top["family"], "valor_casa": edge(top) or None})
         # boletim blindado (≥90%) desligado: as odds dessas seleções ficam sempre abaixo de 1,20 (regra do utilizador)
-    best.sort(key=lambda o: ((o["valor_casa"] or 0) < 0.02, -o["p"]))  # primeiro onde a casa paga ≥2% acima do justo
+    best.sort(key=lambda o: ((o["valor_casa"] or 0) < 0.02, abs(o["p"] - PICK_TARGET)))  # primeiro onde a casa paga ≥2% acima do justo
     # no máximo 2 apostas do mesmo tipo por dia (19/10: 3 de cartões no mesmo boletim; um dia estranho num mercado leva tudo)
     tipo = lambda o: o["family"].split()[0]  # "Cartões por equipa" e "Cartões" contam juntos
     picked = []

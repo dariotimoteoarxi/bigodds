@@ -287,8 +287,8 @@ assert _M["uefa"]["jogos"] >= 500 and {"y-", "y+", "hy-", "ht+", "hs", "as", "dc
 _g = lambda gid, p, key, fam: {"id": gid, "minutes_to_ko": 60, "kickoff": "2026-10-21T20:00",
                                "especialista": [{"key": key, "p": p, "family": fam, "label": "L", "min_odd": round(1.02 / p, 2)}]}
 _sel = selecao_especialista([_g("a", 0.79, "y-4.5", "Cartões"), _g("b", 0.78, "hy-2.5", "Cartões por equipa"),
-                             _g("c", 0.77, "y+3.5", "Cartões"), _g("d", 0.75, "ht+0.5", "Golos por parte")], "2026-10-21")
-assert [x["game_id"] for x in _sel["apostas"]] == ["a", "b", "d"], _sel["apostas"]
+                             _g("c", 0.77, "y+3.5", "Cartões"), _g("d", 0.75, "hs", "Equipa marca")], "2026-10-21")
+assert [x["game_id"] for x in _sel["apostas"]] == ["c", "b", "d"], _sel["apostas"]  # mais perto de 77% primeiro, máx. 2 de cartões
 
 # odds das taças (The Odds API): casa o jogo pelos nomes e pela hora; média justa das casas
 from server import uefa_market
@@ -299,3 +299,8 @@ _ev = [{"commence_time": "2026-10-20T19:00:00Z", "home_team": "Paris Saint Germa
 _mk = uefa_market("Paris Saint-Germain", "Barcelona", _ko, _ev)
 assert _mk and abs(_mk["pH"] + _mk["pD"] + _mk["pA"] - 1) < 1e-9 and _mk["pH"] > _mk["pA"] and 0.55 < _mk["po"] < 0.62, _mk
 assert uefa_market("Liverpool", "Villarreal", _ko, _ev) is None
+
+# 29/11: golo na 1.ª parte fora do boletim; nas taças também os amarelos "menos de"
+assert selecao_especialista([esp("h", 0.77, "ht+0.5")], "2026-10-19")["apostas"] == []
+_t = dict(esp("t", 0.77, "y-4.5"), taca=True)
+assert selecao_especialista([_t], "2026-10-19")["apostas"] == [] and selecao_especialista([esp("u", 0.77, "y-4.5")], "2026-10-19")["apostas"]
