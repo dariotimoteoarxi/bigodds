@@ -14,7 +14,7 @@ import arbitros, avisos, live as aovivo, onzes
 from consultor import PICK_MIN, ah_ret, stem, analysis, dec, especialista, load_cal, make_boletins, selecao, selecao_especialista
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURES_URL = "https://www.football-data.co.uk/fixtures.csv"
+FIXTURES_URL = "https://football-data.co.uk/fixtures.csv"  # desde 12/2026 o www redireciona para aqui
 CACHE = os.path.join(HERE, "fixtures.csv")
 LEAGUES = {"E0": "Premier League", "SP1": "La Liga", "I1": "Serie A", "D1": "Bundesliga", "F1": "Ligue 1", "P1": "Liga Portugal"}
 BOOKS = {"B365": "Bet365", "BFD": "Betfred", "BV": "BetVictor", "BW": "Bwin", "PP": "Paddy Power", "SKB": "Sky Bet"}
@@ -133,8 +133,12 @@ def load_fixtures(force=False):
     if force or not os.path.exists(CACHE) or time.time() - os.path.getmtime(CACHE) > 3600:
         for attempt in (1, 2, 3):  # o football-data às vezes demora: tenta outra vez e, sem resposta, usa a última cópia
             try:
-                with urllib.request.urlopen(FIXTURES_URL, timeout=30) as r:
+                req = urllib.request.Request(FIXTURES_URL, headers={"User-Agent": "Mozilla/5.0 (Bigodds pessoal)"})
+                with urllib.request.urlopen(req, timeout=30) as r:
                     data = r.read()
+                if not data.lstrip(b"\xef\xbb\xbf").startswith(b"Div,"):  # página de bloqueio ou erro em vez da tabela de jogos
+                    print("football-data não mandou a tabela de jogos:", data[:120])
+                    raise OSError("fixtures.csv inválido")
                 with open(CACHE, "wb") as f:
                     f.write(data)
                 break

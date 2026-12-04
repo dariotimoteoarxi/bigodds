@@ -179,6 +179,14 @@ def completo(cf):
     before = snapshot(con)
     now = datetime.now(server.TZ)
     server.UEFA_ODDS = uefa_odds(cf, server)
+    try:  # jogos das ligas: a cópia nova do football-data e, se não vier, a última boa guardada na KV
+        server.load_fixtures(force=True)
+        cf.kv_put("fixtures", open(server.CACHE, encoding="utf-8-sig").read())
+    except OSError:
+        raw = cf.kv_get("fixtures")
+        print("football-data sem resposta válida:", "uso a última cópia da KV" if raw else "sem cópia guardada")
+        if raw:
+            open(server.CACHE, "w", encoding="utf-8").write(raw)
     agenda = server.agenda(100, now=now)
     warning = server.bets_report(now)["warning"]  # fecha as apostas de todas as contas
     con = server.db()
