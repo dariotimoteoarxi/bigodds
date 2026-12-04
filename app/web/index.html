@@ -176,6 +176,7 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .meter.Alta i { background: var(--lime); } .meter.Média i { background: var(--amber); }
 
   .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 40; }
+  .sheet { overscroll-behavior: contain; }
   .sheet { position: fixed; z-index: 50; left: 50%; bottom: 0; width: min(760px, 100%); max-height: 92vh; overflow: auto; transform: translate(-50%, 102%);
            background: var(--surface); border: 1px solid var(--line); border-bottom: 0; border-radius: 24px 24px 0 0; padding: 10px 22px 40px; transition: transform .5s var(--spring, cubic-bezier(.34, 1.36, .64, 1)); }
   body.open .scrim { opacity: 1; pointer-events: auto; }
@@ -558,6 +559,10 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .tip.compact .foot { border-top: 0; padding-top: 0; }
   .tip.compact.live { opacity: 1; }
+  .last5 { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 4px 0 16px; }
+  .last5 b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  .last5 p { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 14px; }
+  .last5 .form { margin: 0; }
   .search { width: 100%; height: 42px; margin: 10px 0 2px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 15px var(--sans); }
   .search:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
   .noresult { margin: 16px 2px; } #jogos .row[hidden], #jogos .day[hidden] { display: none !important; }
@@ -1315,6 +1320,7 @@ function compareBlock(g) {
   const fm = t => `<div class="form">${a.teams[t].forma.map(f => `<span class="${f.r}" title="${esc(f.s + ' ' + (f.loc === 'C' ? 'em casa' : 'fora') + ' vs ' + f.opp)}">${f.r}</span>`).join('')}</div>`;
   const tb = t => { const x = a.teams[t].tabela; return x ? `${x.pos}.º · ${x.pts} pts` : ''; };
   return `<div class="cmphead"><div><b>${esc(g.home)}</b><small>${tb(g.home)}</small>${fm(g.home)}</div><div class="r"><b>${esc(g.away)}</b><small>${tb(g.away)}</small>${fm(g.away)}</div></div>
+    <div class="last5">${[g.home, g.away].map(t => `<div><b>${esc(t)}: últimos 5</b>${a.teams[t].forma.map(f => `<p><span class="form"><span class="${f.r}">${f.r}</span></span>${esc(f.s)} ${f.loc === 'C' ? 'em casa com' : 'fora com'} ${esc(f.opp)}</p>`).join('')}</div>`).join('')}</div>
     <p class="meta" style="margin:0 0 6px">Médias por jogo na época (${H.j || 0} e ${A.j || 0} jogos).</p>${rows.map(row).join('')}
     ${mu.hg != null ? `<div class="expect"><span>Para este jogo espero</span><b>${fmt(mu.hg, 1)} – ${fmt(mu.ag, 1)}</b> golos${mu.hc != null ? ` · <b>${fmt(mu.hc, 1)} – ${fmt(mu.ac, 1)}</b> cantos` : ''}${mu.y != null ? ` · <b>${fmt(mu.y, 1)}</b> amarelos no total` : ''}</div>` : ''}`;
 }
@@ -2349,6 +2355,14 @@ async function load(quiet = false) {
   splash(false);  // só existe na primeira vez; depois de removido isto não faz nada
 }
 show(store.get('view', 'hoje'));
+(() => {
+  const sh = $('#sheet'); let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', e => { y0 = sh.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  sh.addEventListener('touchmove', e => { if (y0 === null) return; dy = e.touches[0].clientY - y0;
+    if (dy > 0) { sh.style.transition = 'none'; sh.style.transform = `translate(-50%, ${dy}px)`; } }, { passive: true });
+  sh.addEventListener('touchend', () => { if (y0 === null) return; y0 = null; sh.style.transition = ''; sh.style.transform = '';
+    if (dy > 110) closeSheet(); });
+})();
 // puxar para baixo no topo da página atualiza os dados (útil no ao vivo); a do browser fica desligada
 (() => {
   const el = document.createElement('div'); el.id = 'ptr'; el.setAttribute('role', 'status'); document.body.append(el);
