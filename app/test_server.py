@@ -196,6 +196,8 @@ gr = {"id": "x", "home": "A", "away": "B", "kickoff": "2026-10-19T20:00:00+01:00
       "markets": [{"selections": [mk("a", 0.50, 2.00, -0.0), mk("b", 0.48, 2.20, 0.056), mk("c", 0.70, 1.50, 0.05), mk("d", 0.30, 3.5, 0.05)]}]}
 rk = risco([gr, {**gr, "id": "y", "minutes_to_ko": -10}], None)
 assert [r["sel"] for r in rk] == ["b", "a"] and rk[0]["valor"] and not rk[1]["valor"], rk
+ga = {**gr, "id": "z", "markets": [{"selections": [mk("1x2:1", 0.48, 2.20, 0.056)]}, {"key": "ah", "line": -0.5, "selections": [mk("ah:casa", 0.48, 2.25, 0.08)]}]}
+assert [r["sel"] for r in risco([ga], None)] == ["ah:casa"]  # a mesma aposta duas vezes: fica a que paga mais
 print("risco ok")
 
 # --- lembrete a 30 min: aposta do dia com valor ainda não registada ---

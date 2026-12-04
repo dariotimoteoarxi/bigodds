@@ -120,7 +120,7 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .opt.low .name::after { content: " · odd abaixo de 1,20"; font: 600 12px var(--sans); color: var(--amber); }
   .bactions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; } .bactions .btn { display: flex; justify-content: center; align-items: center; gap: 8px; cursor: pointer; margin: 0; padding: 12px 10px; }
   .lv-note { margin: 12px 0 0; display: inline-block; padding: 3px 10px; border-radius: 999px; background: rgba(var(--ov), .04); border: 1px solid var(--line-soft); color: var(--faint); font: 500 12px var(--tech); }
-  .viewsw { margin: 10px 0 6px; max-width: 320px; } .viewsw button { padding: 7px 10px; } .howto summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  .viewsw { margin: 10px 0 6px; } .viewsw button { flex: 0 1 auto !important; padding: 10px 16px !important; } .howto summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
     color: var(--faint); font: 500 13px var(--sans); } .howto summary::-webkit-details-marker { display: none; }
   .howto summary::before { content: "i"; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line);
     font: 600 10px var(--tech); color: var(--muted); }
@@ -157,7 +157,10 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
     .cal button .w { display: none; }  /* no telemóvel: só o número de jogos */
     .cal-key { gap: 8px 12px; font-size: 11px; }
   }
-  .cal button.today { border-color: var(--muted); }
+  .cal button.today { border: 2px solid var(--ink); }
+  .cal button .m1 { position: absolute; top: 3px; left: 5px; font: 600 9px var(--tech); color: var(--muted); text-transform: uppercase; } .cal button { position: relative; }
+  .cal-month { font: 600 15px var(--sans); margin: 14px 0 0; color: var(--ink); }
+  .cal-key i.today { border: 2px solid var(--ink); border-radius: 3px; width: 10px; height: 10px; } .cal-key b { font: 600 12px var(--tech); color: var(--ink); }
   .cal button[aria-pressed="true"] { background: var(--lime); color: var(--bg); border-color: var(--lime); }
   .cal button[aria-pressed="true"] small { color: var(--bg); }
   .cal-key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 10px 0 0; }
@@ -250,6 +253,7 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .seg { display: flex; flex-wrap: wrap; background: var(--raised); border-radius: 999px; padding: 4px; gap: 4px; }
   .seg button { flex: 1; border: 0; background: none; color: var(--muted); padding: 8px 10px; border-radius: 999px; font-weight: 600; }
   .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .seg.sm { margin: 0 0 12px; } .seg.sm button { padding: 8px 6px; font-size: 13px; min-height: 36px; }
   .preview { background: var(--raised); border-radius: var(--r-sm); padding: 12px 14px; margin: 14px 0; font-size: 14px; }
   .preview b { color: var(--lime); }
   .warn { color: var(--amber); margin-top: 6px; }
@@ -491,7 +495,9 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   /* separadores: sublinhado que desliza */
   .hojetabs .tabind {  /* a barra é sticky (já é posicionada): o sublinhado fica dentro dela */ position: absolute; bottom: -1px; height: 2px; border-radius: 2px; background: var(--lime); left: 0; width: 0;
     transition: left .45s var(--spring), width .45s var(--spring); pointer-events: none; }
-  .hojetabs button[aria-pressed="true"] { border-bottom-color: transparent !important; }
+  .hojetabs:has(.tabind) button[aria-pressed="true"] { border-bottom-color: transparent !important; }
+  .hojetabs + .howto { border-top: 0; }
+  .hojetabs.flat { position: relative; top: auto; backdrop-filter: none; background: none; z-index: auto; }
   /* avisos a subir com mola */
   .toast { display: block !important; opacity: 0; pointer-events: none; transform: translate(-50%, 16px) scale(.96); transition: opacity .25s, transform .45s var(--spring); }
   .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
@@ -513,7 +519,7 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .btn:focus-visible, .seg button:focus-visible, nav.bottom button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .gear[aria-current="page"], .gear:hover { color: var(--ink); border-color: var(--muted); }
   h1 em { color: var(--ink); }
-  .minodd { background: rgba(var(--ov), .07); color: var(--ink); border: 1px solid var(--line); }
+  .minodd { background: none; border: 0; padding: 0; margin: 0; color: var(--muted); font: 500 13px var(--sans); } .minodd b { font: 700 16px var(--tech); color: var(--ink); margin-left: 4px; }
   .slip { border: 1px solid var(--line); } .slip-h .big { color: var(--ink); }
   .lchips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
   .lchips button[aria-pressed="true"] small { color: var(--ink); background: var(--bg); }
@@ -921,7 +927,7 @@ function riscoBlock() {
   const R = data.risco || [];
   if (!R.length) return '';
   openTips = openTips || new Set();
-  return `<details class="howto"><summary>Como funciona</summary><p>Acertam perto de metade das vezes; o lucro vem do preço. Em 5 épocas, apostas destas pagas pelo menos 2% acima do justo deram <b>+19,5% de lucro</b> e bateram a odd de fecho em 69% dos casos (só 42 apostas: amostra pequena). Aposta menos: no máximo 1% da banca.</p></details>
+  return `<details class="howto"><summary>Como funciona o risco</summary><p>Acertam perto de metade das vezes; o lucro vem do preço. Em 5 épocas, apostas destas pagas pelo menos 2% acima do justo deram <b>+19,5% de lucro</b> e bateram a odd de fecho em 69% dos casos (só 42 apostas: amostra pequena). Aposta menos: no máximo 1% da banca.</p></details>
     ${[...R].sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((r, i, A) => `${i && A[i - 1].kickoff.slice(0, 10) === r.kickoff.slice(0, 10) ? '' : dayHead(r.kickoff.slice(0, 10), A.filter(x => x.kickoff.slice(0, 10) === r.kickoff.slice(0, 10)).length, ['aposta', 'apostas'])}<article class="tip compact${openTips.has('r|' + r.game_id + r.sel) ? ' open' : ''}">
       <div class="trow" role="button" tabindex="0" aria-expanded="${openTips.has('r|' + r.game_id + r.sel)}" data-tip="${esc('r|' + r.game_id + r.sel)}">
         <span class="t"><b>${hm(r.kickoff)}</b><small>${flag(r.league, 12)}</small></span>
@@ -941,12 +947,12 @@ function riscoBlock() {
 function alertas(now) {
   const al = data.games.filter(g => g.alerta && new Date(g.kickoff) > now).slice(0, 3);
   if (!al.length) return '';
-  return `<details class="howto"><summary>Como funciona</summary><p>Onde o apostador comum costuma errar. Leitura em observação: os números vêm do histórico e vou confirmando com os resultados.</p></details>
+  return `<details class="howto"><summary>O que é este alerta</summary><p>Grandes equipas em má forma: os números da época dão-lhes muito menos do que o mercado. Em 835 jogos assim (2021/22 a 2025/26), o mercado dava em média 63,6% ao favorito e ele ganhou 67,5%. Quando a época e o mercado discordam, é o mercado que costuma ter razão: é aqui que o apostador comum erra ao ir contra o favorito. Leitura em observação: vou confirmando com os resultados.</p></details>
     ${al.map(g => `<div class="tip" style="border-color:rgba(242,182,50,.35)"><div class="when"><b>${dayLabel(g.kickoff)}</b> ${hm(g.kickoff)}<span class="dot"></span>${esc(g.league)}</div>
       <div class="match">${esc(T(g.home))} – ${esc(T(g.away))}</div>
       <div class="vs" style="margin:0 0 10px"><div class="team"><span class="pos">Mercado</span><b style="font:600 24px var(--tech)">${pc(g.alerta.p_mercado)}</b></div>
         <div class="team"><span class="pos">Números da época</span><b style="font:600 24px var(--tech)">${pc(g.alerta.p_epoca)}</b></div></div>
-      <p class="why" style="margin-top:0">${esc(g.alerta.texto)}</p>
+      <p class="why" style="margin-top:0">${esc(TL(g.alerta.texto))}</p>
       <div class="foot"><span class="conf"><i class="on" style="background:var(--amber)"></i> ${esc(g.alerta.estado)}</span><span class="grow"></span>
         <button class="btn ghost small" data-game="${esc(g.id)}">Ver jogo</button></div></div>`).join('')}`;
 }
@@ -962,7 +968,7 @@ function hojeTabs(tips, now) {
         <div class="acts"><button class="btn ghost small" data-htab="odd150">Odds 1,50+</button><button class="btn ghost small" data-htab="risco">Maior risco</button><button class="btn ghost small" data-view-link="jogos">Todos os jogos</button></div></div>`
       : (later.length ? `<div class="listhead"><span>${later.length} por começar</span><button class="linkbtn" data-dayreg>Registar todas</button></div>` : '')
       + later.map(({ p, g }, i) => tipCard(p, g, now, i === 0)).join('') + (started.length ? `<h3 class="section-title" style="font-size:18px;margin-top:22px">Já a decorrer ou terminadas</h3>${started.map(({ p, g }) => tipCard(p, g, now)).join('')}` : ''),
-    multiplas: () => howto('Juntar apostas multiplica a odd, mas também o risco. O número grande é a probabilidade de acertar tudo. Uso só as apostas mais seguras do dia, uma por jogo.')
+    multiplas: () => howto('Juntar apostas multiplica a odd, mas também o risco. O número grande é a probabilidade de acertar tudo. Uso só as apostas mais seguras do dia, uma por jogo.', 'Como funcionam as múltiplas')
       + (raspadinhas(data.selecao, Object.fromEntries(data.games.map(g => [g.id, g]))) || '<div class="note">Hoje não há múltiplas com confiança suficiente.</div>'),
     risco: riscoBlock, odd150: () => odd150Block(now), aovivo: aoVivo, atencao: () => alertas(now),
   }[hojeTab]();
@@ -994,7 +1000,7 @@ function renderHoje() {
     ${n ? `<div class="daybar"><div><b>${pc(expectedHits / n)}</b><span>acerto</span></div>
       <div><b>${eur(stakeSum)}</b><span>a apostar</span></div>
       <div><b>+${eur(potential)}</b><span>se acertar</span></div>
-      ${(() => { const used = todayBets.reduce((a, b) => a + b.stake, 0), lim = bank() * DAY_LIMIT; return `<div class="${used >= lim ? 'full' : ''}"><b>${eur(Math.max(0, lim - used))}</b><span>${used >= lim ? 'limite atingido' : 'livre hoje'}</span><i><em style="width:${Math.min(1, used / lim) * 100}%"></em></i></div>`; })()}</div>` : ''}</div>
+      ${(() => { const used = todayBets.reduce((a, b) => a + b.stake, 0), lim = bank() * DAY_LIMIT; return `<div class="${used >= lim ? 'full' : ''}"><b>${eur(Math.max(0, lim - used))}</b><span title="Limite diário: 5% da banca. Já apostaste ${eur(used)} hoje.">${used >= lim ? 'limite atingido' : `livre de ${eur(lim)}`}</span><i><em style="width:${Math.min(1, used / lim) * 100}%"></em></i></div>`; })()}</div>` : ''}</div>
     ${data.gerado && now - new Date(data.gerado) > 2 * 36e5 ? `<div class="note warn"><b>Análise atrasada:</b> a última leitura da nuvem foi ${dayLabel(data.gerado).toLowerCase()} às ${hm(data.gerado)}. Odds, onzes e jogos ao vivo podem estar desatualizados.</div>` : ''}
     ${disciplina(!n)}
     ${hojeTabs(tips, now)}
@@ -1029,25 +1035,26 @@ function dupla140(dia, now) {
   return best;
 }
 function duplaCard(d) {
-  const leg = x => `<div class="leg"><span><b>${esc(x.label)}</b></span><small>${esc(T(x.g.home))} – ${esc(T(x.g.away))} · ${hm(x.g.kickoff)}</small><span class="p">${pc(x.p_est)}</span></div>`;
   return `<div class="slip"><div class="slip-h"><div><span class="eyebrow" style="margin:0">2 jogos · odd 1,40–1,60</span><br><b>Dupla de odd mais alta</b></div>
       <div style="text-align:right"><span class="big">${pc(d.pp)}</span><br><span class="eyebrow" style="margin:0">acertar as duas</span></div></div>
-      ${leg(d.a)}${leg(d.b)}
-      <p class="risk" style="margin-top:12px">A margem da casa multiplica-se nas duas pernas: confirma cada odd antes. Só vale a pena com a odd total acima do mínimo.</p>
-      <div class="foot"><span class="minodd">odd total ≥ ${fmt(d.odd)} <span>para valer a pena</span></span></div></div>`;
+      <p class="casa">${needs22([d.a, d.b]) ? 'Faz esta dupla na <b>22bet</b>: a Betclic não tem cartões.' : 'Faz esta dupla na <b>22bet</b> ou na <b>Betclic</b>.'}</p>
+      ${[d.a, d.b].map(x => slipLeg(x.g, x.label, x.p_est, x.min_odd_est)).join('')}
+      <p class="risk" style="margin-top:12px">A margem da casa multiplica-se nas duas pernas: confirma cada odd antes.</p>
+      <div class="foot"><span class="minodd">odd total mínima <b>${fmt(d.odd)}</b></span><span class="grow"></span>
+        <button class="btn primary small" data-dupla>Usar esta dupla</button></div></div>`;
 }
+const slipLeg = (g, label, p, minOdd, rev) => `<div class="leg2"><span class="t"><b>${hm(g.kickoff)}</b><small>${flag(g.league, 12)}</small></span><span class="teams"><b>${esc(T(g.home))}</b><b>${esc(T(g.away))}</b>${rev ? '<em class="rev">em revisão</em>' : ''}</span>
+      ${pickBtn(label, p, minOdd, false)}</div>`;
 function raspadinhas(sel, byId) {
   const d = sel.dia && dupla140(sel.dia, Date.now());
   if (!sel.boletins || !sel.boletins.length) return d ? duplaCard(d) : '';
-  const leg = o => { const g = byId[o.game_id] || o.jogo;
-    return `<div class="leg2"><span class="t"><b>${hm(g.kickoff)}</b><small>${flag(g.league, 12)}</small></span><span class="teams"><b>${esc(T(g.home))}</b><b>${esc(T(g.away))}</b>${o.revisao ? '<em class="rev">em revisão</em>' : ''}</span>
-      ${pickBtn(o.label, o.p, o.min_odd, false)}</div>`; };
+  const leg = o => slipLeg(byId[o.game_id] || o.jogo, o.label, o.p, o.min_odd, o.revisao);
   return `${sel.boletins.map((b, bi) => `<div class="slip"><div class="slip-h"><div><span class="eyebrow" style="margin:0">${b.pernas.length} jogos</span><br><b>${esc(b.nome)}</b></div>
       <div style="text-align:right"><span class="big">${pc(b.p)}</span><br><span class="eyebrow" style="margin:0">acertar tudo</span></div></div>
       <p class="casa">${needs22(b.pernas) ? 'Faz este boletim na <b>22bet</b>: a Betclic não tem cartões.' : 'Faz este boletim na <b>22bet</b> ou na <b>Betclic</b>: as duas têm todos os mercados.'}</p>
       ${b.pernas.map(leg).join('')}
       ${b.nota ? `<p class="risk" style="margin-top:12px">${esc(b.nota)}</p>` : ''}
-      <div class="foot"><span class="minodd">odd total ≥ ${fmt(b.odd_min)} <span>para valer a pena</span></span><span class="grow"></span>
+      <div class="foot"><span class="minodd">odd total mínima <b>${fmt(b.odd_min)}</b></span><span class="grow"></span>
         ${b.hist ? `<span class="conf" style="white-space:normal">histórico: certo em ${pc(b.hist)} dos dias</span>` : ''}
         <button class="btn primary small" data-use="${bi}">Usar este boletim</button></div></div>`).join('')}${d ? duplaCard(d) : ''}`;
 }
@@ -1063,7 +1070,7 @@ function daySheet() {
   if (!rows.length) return toast('Já registaste todas as apostas do dia que ainda não começaram');
   openSheet(`<div class="grab"></div><p class="eyebrow">Registar apostas do dia</p><h2>Escreve a odd de cada uma</h2>
     <p class="sub">Só guardo as que tiverem odd. O valor vem calculado; podes mudá-lo.</p>
-    ${rows.map((r, i) => `<div class="legedit dayrow"><div><b>${esc(r.s.label)}</b><small>${esc(T(r.g.home))} – ${esc(T(r.g.away))} · ${hm(r.g.kickoff)} · mín. ${fmt(Math.max(ODD_FLOOR, r.s.min_odd_est))}</small></div>
+    ${rows.map((r, i) => `<div class="legedit dayrow"><div><b>${esc(TL(r.s.label))}</b><small>${esc(T(r.g.home))} – ${esc(T(r.g.away))} · ${hm(r.g.kickoff)} · mín. ${fmt(Math.max(ODD_FLOOR, r.s.min_odd_est))}</small></div>
       <input data-do="${i}" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${cardOdd(r.g.id, r.p.sel) || ''}" aria-label="Odd de ${esc(r.s.label)}">
       <input data-dv="${i}" type="text" inputmode="decimal" step="0.5" min="0.5" placeholder="€" aria-label="Valor de ${esc(r.s.label)}"></div>`).join('')}
     <div class="preview" id="dpv"></div>
@@ -1175,22 +1182,23 @@ function renderCalendario() {
   if (!byDay[calDay]) calDay = byDay[today] ? today : days[0];
   const start = new Date((today < days[0] ? today : days[0]) + 'T12:00'), end = new Date(days.at(-1) + 'T12:00');
   start.setDate(start.getDate() - (start.getDay() + 6) % 7);  // começa à segunda-feira
-  let cells = '', months = new Set();
+  let cells = '';
   for (const d = new Date(start); d <= end || (d.getDay() + 6) % 7; d.setDate(d.getDate() + 1)) {
     const k = dayKey(d), gs = byDay[k] || [];
-    months.add(d.toLocaleDateString('pt-PT', { month: 'long' }));
     const dots = [gs.some(g => pickOf(g.id)) && 'var(--lime)', gs.some(g => g.live && g.live.estado === 'in') && 'var(--red)', gs.some(g => g.taca) && 'var(--blue)'].filter(Boolean);
     cells += `<button data-calday="${k}" ${gs.length ? '' : 'disabled'} class="${k === today ? 'today' : ''}" aria-pressed="${k === calDay}"
-      aria-label="${d.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}: ${gs.length} jogos">${d.getDate()}
+      aria-label="${d.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}: ${gs.length} jogos">${d.getDate() === 1 ? `<span class="m1">${d.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', '')}</span>` : ''}${d.getDate()}
       <small>${gs.length ? gs.length + `<span class="w">${gs.length === 1 ? ' jogo' : ' jogos'}</span>` : k === today ? 'hoje' : ''}</small><span class="dots">${dots.map(c => `<i style="background:${c}"></i>`).join('')}</span></button>`;
   }
-  const gs = byDay[calDay];
+  const gs = byDay[calDay], mo = d => new Date(d + 'T12:00').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' }).replace(' de ', ' ');
+  const span = mo(days[0]) === mo(days.at(-1)) ? mo(days[0]) : `${mo(days[0]).replace(/ \d+$/, mo(days[0]).slice(-4) === mo(days.at(-1)).slice(-4) ? '' : '$&')} – ${mo(days.at(-1))}`;
   $('#calendario').innerHTML = `<h2 class="section-title">Jogos</h2>${viewSwitch('calendario')}
-    ${howto('Os próximos jogos das 6 ligas e das taças europeias (4 semanas). Toca num dia para ver os jogos e a minha leitura de cada um. A análise completa aparece quando as casas publicam as odds, normalmente 5 a 7 dias antes; nas taças mostro as probabilidades do meu Elo.')}
+    ${howto('Os próximos jogos das 6 ligas e das taças europeias (4 semanas). Toca num dia para ver os jogos e a minha leitura de cada um. A análise completa aparece quando as casas publicam as odds, normalmente 5 a 7 dias antes; nas taças mostro as probabilidades do meu Elo.', 'Sobre o calendário')}
+    <p class="cal-month">${span.replace(/^./, c => c.toUpperCase())}</p>
     <div class="cal-head">${['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'].map(x => `<span>${x}</span>`).join('')}</div>
     <div class="cal">${cells}</div>
-    <div class="cal-key"><span><i style="background:var(--lime)"></i>tem aposta aconselhada</span><span><i style="background:var(--red)"></i>jogo ao vivo</span><span><i style="background:var(--blue)"></i>taça europeia</span><span><i style="border:1px solid var(--red)"></i>hoje</span></div>
-    ${dayHead(calDay, gs.length)}${byComp(gs.sort((a, b) => a.kickoff.localeCompare(b.kickoff)), g => g.taca !== undefined && !data.games.includes(g) ? extraRow(g) : gameRow(g))}
+    <div class="cal-key"><span><i style="background:var(--lime)"></i>tem aposta aconselhada</span><span><i style="background:var(--red)"></i>jogo ao vivo</span><span><i style="background:var(--blue)"></i>taça europeia</span><span><i class="today"></i>hoje</span><span><b>5</b> jogos no dia</span></div>
+    ${dayHead(calDay, gs.length)}${gs.sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map(g => g.taca !== undefined && !data.games.includes(g) ? extraRow(g) : gameRow(g)).join('')}
 `;
   motion($('#calendario'));
 }
@@ -1212,7 +1220,7 @@ let flagN = 0;
 const flag = (league, size = 16) => { if (!FLAG[league]) return ''; const id = 'fl' + (++flagN);
   return `<svg class="flag" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><clipPath id="${id}"><circle cx="12" cy="12" r="12"/></clipPath><g clip-path="url(#${id})">${FLAG[league]}</g><circle cx="12" cy="12" r="11.5" fill="none" stroke="rgba(255,255,255,.28)"/></svg>`; };
 const howto = (txt, label = 'Como funciona') => `<details class="howto"><summary>${label}</summary><p>${txt}</p></details>`;
-const viewSwitch = active => `<div class="seg viewsw">${[['jogos', 'Lista'], ['calendario', 'Calendário']].map(([v, t]) => `<button data-view-link="${v}" aria-pressed="${v === active}">${t}</button>`).join('')}</div>`;
+const viewSwitch = active => `<div class="seg hojetabs flat viewsw">${[['jogos', 'Lista'], ['calendario', 'Calendário']].map(([v, t]) => `<button data-view-link="${v}" aria-pressed="${v === active}">${t}</button>`).join('')}</div>`;
 function renderJogos() {
   const leagues = ['Todas', ...new Set(data.games.map(g => g.league))];
   const shown = data.games.filter(g => league === 'Todas' || g.league === league);
@@ -1323,7 +1331,7 @@ function probBar(g) {
   const names = [g.home, 'Empate', g.away], mp = g.analise && g.analise.model.p;
   const far = mp && ['1x2:1', '1x2:X', '1x2:2'].some((k, i) => Math.abs(mp[k] - ps[i]) >= 0.07);
   return `<div class="pbar" role="img" aria-label="${names.map((n, i) => `${n} ${pc(ps[i])}`).join(', ')}">${ps.map((p, i) => `<i class="${i === top ? 'on' : ''}" style="flex:${p}"></i>`).join('')}</div>
-    <div class="plab">${ps.map((p, i) => `<span class="${i === top ? 'on' : ''}"><b>${pc(p)}</b>${esc(names[i])}</span>`).join('')}</div>
+    <div class="plab">${ps.map((p, i) => `<span class="${i === top ? 'on' : ''}"><b>${pc(p)}</b>${esc(T(names[i]))}</span>`).join('')}</div>
     <p class="meta" style="margin:6px 0 0">Pelas odds das casas.${far ? ` Os números da época dão ${['1x2:1', '1x2:X', '1x2:2'].map(k => pc(mp[k])).join(' · ')}.` : ''}</p>`;
 }
 // frente a frente: barras espelhadas; o lado com vantagem fica aceso (menos é melhor nos sofridos)
@@ -1338,7 +1346,7 @@ function compareBlock(g) {
   const fm = t => `<div class="form">${a.teams[t].forma.map(f => `<span class="${f.r}" title="${esc(f.s + ' ' + (f.loc === 'C' ? 'em casa' : 'fora') + ' vs ' + f.opp)}">${f.r}</span>`).join('')}</div>`;
   const tb = t => { const x = a.teams[t].tabela; return x ? `${x.pos}.º · ${x.pts} pts` : ''; };
   return `<div class="cmphead"><div><b>${esc(T(g.home))}</b><small>${tb(g.home)}</small>${fm(g.home)}</div><div class="r"><b>${esc(T(g.away))}</b><small>${tb(g.away)}</small>${fm(g.away)}</div></div>
-    <div class="last5">${[g.home, g.away].map(t => `<div><b>${esc(t)}: últimos 5</b>${a.teams[t].forma.map(f => `<p><span class="form"><span class="${f.r}">${f.r}</span></span>${esc(f.s)} ${f.loc === 'C' ? 'em casa com' : 'fora com'} ${esc(f.opp)}</p>`).join('')}</div>`).join('')}</div>
+    <div class="last5">${[g.home, g.away].map(t => `<div><b>${esc(T(t))}: últimos 5</b>${a.teams[t].forma.map(f => `<p><span class="form"><span class="${f.r}">${f.r}</span></span>${esc(f.s)} ${f.loc === 'C' ? 'em casa com' : 'fora com'} ${esc(T(f.opp))}</p>`).join('')}</div>`).join('')}</div>
     <p class="meta" style="margin:0 0 6px">Médias por jogo na época (${H.j || 0} e ${A.j || 0} jogos).</p>${rows.map(row).join('')}
     ${mu.hg != null ? `<div class="expect"><span>Para este jogo espero</span><b>${fmt(mu.hg, 1)} – ${fmt(mu.ag, 1)}</b> golos${mu.hc != null ? ` · <b>${fmt(mu.hc, 1)} – ${fmt(mu.ac, 1)}</b> cantos` : ''}${mu.y != null ? ` · <b>${fmt(mu.y, 1)}</b> amarelos no total` : ''}</div>` : ''}`;
 }
@@ -1367,7 +1375,7 @@ function gameSheet(id) {
     ${g.taca && g.mk_fonte !== 'odds' ? `<div class="note"><b>Taça europeia:</b> as percentagens têm a correção europeia por mercado, testada em 521 jogos entre clubes das 6 ligas (no teste de 2025/26–2026/27 acertou o mostrado ou mais); sem cantos, que não há nos dados das taças. Sem odds públicas: escreve a odd da tua casa no caça-valor.</div>` : ''}
     ${g.alerta ? `<div class="note warn"><b>Atenção:</b> ${esc(g.alerta.texto)}</div>` : ''}
     ${onzesNote(g)}
-    <div class="seg gtabs" role="tablist">${[['mercados', 'Mercados'], ['equipas', 'Equipas'], ['leitura', 'Leitura']].map(([k, t]) => `<button role="tab" data-gtab="${k}" aria-pressed="${k === gTab}">${t}</button>`).join('')}</div>
+    <div class="seg hojetabs flat gtabs" role="tablist">${[['mercados', 'Mercados'], ['equipas', 'Equipas'], ['leitura', 'Leitura']].map(([k, t]) => `<button role="tab" data-gtab="${k}" aria-pressed="${k === gTab}">${t}</button>`).join('')}</div>
     <div data-gpane="mercados"${gTab === 'mercados' ? '' : ' hidden'}>
     <div class="field" style="margin:0 0 6px"><label>A tua casa</label><div class="seg" id="mybook">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === myBook()}">${b}</button>`).join('')}</div></div>
     ${cacaValor(g)}
@@ -1382,7 +1390,7 @@ function gameSheet(id) {
 }
 let gTab = 'mercados';
 document.addEventListener('click', e => { const b = e.target.closest('[data-gtab]'); if (!b) return; gTab = b.dataset.gtab;
-  b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); slideTabs(b.parentNode.parentNode, 'ficha');
   document.querySelectorAll('[data-gpane]').forEach(p => p.hidden = p.dataset.gpane !== gTab); });
 
 /* ---------- REGISTAR (qualquer aposta) ---------- */
@@ -1561,15 +1569,15 @@ function equipasPanel(E) {
   const live = x => `${pc(x.previsoes.certas / x.previsoes.n)} em ${x.previsoes.n}`;
   return `<div class="chart learn"><h3>As tuas apostas por equipa</h3>${howto(`Uma linha por equipa em que apostaste. Nas apostas sobre o jogo inteiro (cantos, cartões, golos) aparece o jogo. Conta simples e pernas de boletins já fechadas.`)}
       ${mine.length ? `<table><thead><tr><th>Equipa ou jogo</th><th>Apostas</th><th>Ganhas</th><th>Acerto</th><th>Lucro</th></tr></thead><tbody>
-        ${mine.map(x => `<tr><td>${esc(x.equipa)}</td><td>${x.apostas.n}</td><td>${x.apostas.ganhas}</td>
+        ${mine.map(x => `<tr><td>${esc(x.equipa.split(' – ').map(T).join(' – '))}</td><td>${x.apostas.n}</td><td>${x.apostas.ganhas}</td>
           <td class="${x.apostas.ganhas / x.apostas.n >= 0.7 ? 'good' : 'bad'}">${pc(x.apostas.ganhas / x.apostas.n)}</td><td>${x.apostas.simples ? signed(x.apostas.lucro) : '<span title="Só pernas de múltiplas: o lucro conta no boletim" style="color:var(--faint)">—</span>'}</td></tr>`).join('')}</tbody></table>`
         : '<p style="color:var(--faint)">Aparece quando as tuas apostas fecharem.</p>'}</div>
     <div class="chart learn"><h3>Em que equipas as minhas previsões acertam</h3>${howto(`Percentagem de acerto das apostas que eu sugeriria (confiança ≥72%) em jogos de cada equipa, nas épocas 2025/26 e 2026/27. A verde: acertei mais do que previa; a vermelho: menos.
       Testei usar isto para mudar a confiança e piorou a previsão, por isso é só contexto.`)}
       <div class="chips lchips">${leagues.map(l => `<button aria-pressed="${l === eqLeague}" data-eql="${esc(l)}">${l === 'Todas' ? '' : flag(l, 16)}${esc(LEAGUE_SHORT[l] || l)}</button>`).join('')}</div>
-      <div class="miniseg">Ordenar<button data-eqs="melhor" aria-pressed="${eqSort === 'melhor'}">mais acerto</button><button data-eqs="pior" aria-pressed="${eqSort === 'pior'}">menos acerto</button></div>
+      <div class="seg sm" role="group" aria-label="Ordenar"><button data-eqs="melhor" aria-pressed="${eqSort === 'melhor'}">Mais acerto</button><button data-eqs="pior" aria-pressed="${eqSort === 'pior'}">Menos acerto</button></div>
       ${list.map(x => { const h = x.hist, good = h.real >= h.previsto;
-        return `<div class="eqrow"><div><b>${esc(x.equipa)}</b><small>${esc(x.liga)} · ${h.n} previsões</small></div>
+        return `<div class="eqrow"><div><b>${esc(T(x.equipa))}</b><small>${esc(x.liga)} · ${h.n} previsões</small></div>
           <div class="eqbar"><span class="${good ? 'pos' : 'neg'}">${pc(h.real)}</span><small>previa ${pc(h.previsto)}</small>
             <i><em style="width:${h.real * 100}%;background:${good ? 'var(--lime)' : 'var(--red)'}"></em><u style="left:${h.previsto * 100}%"></u></i></div>
           <div class="eqbest">${h.melhor ? `<small>melhor mercado</small>${esc(h.melhor.mercado)} <b>${pc(h.melhor.real)}</b>` : ''}
@@ -1605,15 +1613,15 @@ function renderDesempenho() {
       (Math.abs(hits - expHits) <= 1 ? 'Estás dentro do esperado.' : hits > expHits ? 'Estás acima do esperado: há alguma sorte a teu favor.' : 'Estás abaixo do esperado: com poucas apostas é normal, o que conta é a qualidade das entradas.');
   $('#desempenho').innerHTML = `<div class="hero"><p class="eyebrow">O teu desempenho</p>
     <h1>${done.length ? (profit >= 0 ? `Estás a <em>ganhar ${eur(profit)}</em> ${label}.` : `Estás a perder ${eur(-profit)} ${label}.`) : `Ainda sem apostas fechadas ${label}.`}</h1>
-    <p class="lede">${verdictLine}</p></div>
+    <p class="lede">${verdictLine}</p>
+    <div class="seg sm" id="period" role="group" aria-label="Período" style="margin:14px 0 0;max-width:420px">${['dia', 'semana', 'mes'].map(p => `<button data-p="${p}" aria-pressed="${p === period}">${{ dia: 'Hoje', semana: 'Esta semana', mes: 'Este mês' }[p]}</button>`).join('')}</div></div>
     <div class="seg hojetabs" role="tablist">${[['resumo', 'Resumo'], ['equipas', 'Equipas'], ['mercados', 'Mercados']]
       .map(([k, t]) => `<button role="tab" data-dtab="${k}" aria-pressed="${k === dtab}">${t}</button>`).join('')}</div>
-    ${dtab === 'resumo' ? `<div class="miniseg" id="period">Período${['dia', 'semana', 'mes'].map(p => `<button data-p="${p}" aria-pressed="${p === period}">${{ dia: 'Dia', semana: 'Semana', mes: 'Mês' }[p]}</button>`).join('')}</div>
-    <div class="kpis">
+    ${dtab === 'resumo' ? `<div class="kpis">
       <div class="kpi"><span>Lucro real</span><b class="${profit > 0 ? 'pos' : profit < 0 ? 'neg' : ''}">${signed(profit)}</b><small>esperado pelas probabilidades ${signed(expected)}</small></div>
       <div class="kpi"><span>Acerto</span><b>${done.length ? pc(hits / done.length) : '–'}</b><small>${done.length ? `esperado ${pc(expHits / done.length)} · ${hits} certas, ${done.length - hits} falhadas` : 'sem apostas fechadas'}</small></div>
       <div class="kpi"><span>Em jogo</span><b>${eur(atRisk)}</b><small>${open.length} ${open.length === 1 ? 'aposta' : 'apostas'} · ganho potencial ${eur(potential)} · esperado ${signed(openEv)}</small></div>
-      <div class="kpi"><span>Entradas com valor</span><b class="${bets.summary.margem_media > 0 ? 'pos' : bets.summary.margem_media < 0 ? 'neg' : ''}">${bets.summary.com_valor != null ? pc(bets.summary.com_valor) : '–'}</b><small>${bets.summary.n_valor ? `das ${bets.summary.n_valor} apostas com probabilidade minha · margem média ${bets.summary.margem_media > 0 ? '+' : ''}${fmt(bets.summary.margem_media * 100, 1)}%` : 'aparece quando registares apostas'}</small></div>
+      <div class="kpi"><span>Entradas com valor</span><b class="${bets.summary.margem_media > 0 ? 'pos' : bets.summary.margem_media < 0 ? 'neg' : ''}">${bets.summary.com_valor != null ? pc(bets.summary.com_valor) : '–'}</b><small>${bets.summary.n_valor ? `desde o início · das ${bets.summary.n_valor} apostas com probabilidade minha · margem média ${bets.summary.margem_media > 0 ? '+' : ''}${fmt(bets.summary.margem_media * 100, 1)}%` : 'aparece quando registares apostas'}</small></div>
       <div class="kpi"><span>Qualidade das entradas</span><b class="${clv > 0 ? 'pos' : clv < 0 ? 'neg' : ''}">${clv != null ? (clv > 0 ? '+' : '') + fmt(clv * 100, 1) + '%' : '–'}</b><small>${clv != null ? 'acima de 0 = apostaste melhor que a odd de fecho' : 'aparece depois dos jogos'}</small></div>
     </div>
     <div class="forecast"><span class="eyebrow" style="margin:0">Previsão para o fim do mês</span><br>
@@ -1622,13 +1630,12 @@ function renderDesempenho() {
         : '<p style="margin:6px 0 0;color:var(--muted)">Aparece quando tiveres apostas registadas.</p>'}</div>
     ${chart(all.filter(b => b.result !== 'pendente'))}
     <button class="btn ghost" data-view-link="boletins" style="width:100%;margin:8px 0">Ver os meus boletins</button>` : ''}
+    ${dtab !== 'resumo' ? '<p class="meta" style="margin:0 0 10px">Desde o início: o período escolhido acima só muda o título e o Resumo.</p>' : ''}
     ${dtab === 'equipas' ? equipasPanel(bets.equipas) : ''}
     ${dtab === 'mercados' ? historicoPanel(bets.historico) + livePanel(bets.aprendizagem) + clvPanel(bets.clv_mercados) + precosPanel(bets.precos) + learnPanel(bets.aprendizagem) : ''}
 `;
-  if (dtab === 'resumo') {
-    $('#period').onclick = e => { const p = e.target.dataset.p; if (p) { period = p; store.set('period', p); renderDesempenho(); } };
-    wireChart();
-  }
+  $('#period').onclick = e => { const p = e.target.dataset.p; if (p) { period = p; store.set('period', p); renderDesempenho(); } };
+  if (dtab === 'resumo') wireChart();
   if (dtab === 'equipas') wireEquipas();
   if (!$('#desempenho').hidden) slideTabs($('#desempenho'), 'desempenho');
   motion($('#desempenho'));
@@ -1783,7 +1790,7 @@ function chart(done) {
   const x = i => L + (W - L - R) * i / (chartPts.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / span);
   const path = k => chartPts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join('');
   const last = chartPts.at(-1), gap = Math.abs(y(last.real) - y(last.exp)) < 18;
-  return `<div class="chart" id="chart"><h3>Real contra esperado</h3><p>Lucro acumulado aposta a aposta. A linha tracejada é o que as probabilidades previam.</p>
+  return `<div class="chart" id="chart"><h3>Real contra esperado, desde o início</h3><p>Lucro acumulado aposta a aposta. A linha tracejada é o que as probabilidades previam.</p>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Lucro acumulado real ${signed(last.real)} contra esperado ${signed(last.exp)}">
       <line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/>
       <text x="${L - 8}" y="${y(0) + 4}" text-anchor="end" font-size="11" fill="var(--faint)">0 €</text>
@@ -1871,7 +1878,7 @@ function slipSheet() {
   openSheet(`<div class="grab"></div><p class="eyebrow">${imp ? 'Lido da foto: confirma antes de guardar' : 'Boletim em construção · ainda não guardado'}</p><h2>${slip.length} ${slip.length === 1 ? 'seleção' : 'seleções'}</h2>
     <p class="sub">${imp ? `Verifica jogos, mercados e odds${imp.stake ? ' e o valor' : '. Não encontrei o valor apostado na foto: confirma-o em baixo'}.` : 'Escreve a odd que a tua casa dá a cada seleção. A odd total calcula-se sozinha; corrige-a se a casa der outra.'}</p>
     ${imp && imp.falhas.length ? `<div class="note warn">${imp.falhas.map(esc).join('<br>')}</div>` : ''}
-    ${slip.map((l, i) => `<div class="legedit"><div><b>${esc(l.label)}</b><small>${esc(T(l.home))} – ${esc(T(l.away))} · ${hm(l.kickoff)}${l.p ? ` · ${pc(l.p)} · mín. ${fmt(l.min_odd)}` : ''}</small></div>
+    ${slip.map((l, i) => `<div class="legedit"><div><b>${esc(TL(l.label))}</b><small>${esc(T(l.home))} – ${esc(T(l.away))} · ${hm(l.kickoff)}${l.p ? ` · ${pc(l.p)} · mín. ${fmt(Math.max(ODD_FLOOR, l.min_odd))}` : ''}</small></div>
       <input data-i="${i}" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${esc(l.odd)}" aria-label="Odd de ${esc(l.label)}">
       <button class="x" data-rm="${i}" aria-label="Tirar do boletim">×</button></div>`).join('')}
 
@@ -1920,7 +1927,9 @@ document.addEventListener('click', e => {
   const go = e.target.closest('[data-goto]'); if (go) { closeSheet(); show(go.dataset.goto); }
 });
 document.addEventListener('click', e => {
-  const a = e.target.closest('[data-add],[data-use],[data-rm]'); if (!a) return;
+  const a = e.target.closest('[data-add],[data-use],[data-rm],[data-dupla]'); if (!a) return;
+  if (a.hasAttribute('data-dupla')) { const d = dupla140(data.selecao.dia, Date.now()); if (!d) return toast('A dupla já não está disponível');
+    slip = [legFrom(d.a.g.id, d.a.sel), legFrom(d.b.g.id, d.b.sel)].filter(Boolean); saveSlip(); return slipSheet(); }
   if (a.dataset.add) return addLeg(a.dataset.add, a.dataset.sel);
   if (a.dataset.rm) { slip.splice(+a.dataset.rm, 1); saveSlip(); return slip.length ? slipSheet() : closeSheet(); }
   if (a.dataset.use) {

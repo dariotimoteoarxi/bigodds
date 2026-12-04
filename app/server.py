@@ -170,8 +170,7 @@ def alerta(g):
     team = g["home"] if side == "1x2:1" else g["away"]
     return {"equipa": team, "p_mercado": round(p_mkt, 3), "p_epoca": round(p_mod, 3),
             "texto": f"Os números da época dão a {team} só {int(p_mod * 100 + 0.5)}% de vitória, mas o mercado dá-lhe "
-                     f"{int(p_mkt * 100 + 0.5)}%. No histórico (835 jogos assim) o mercado dava em média 63,6% ao favorito e ele ganhou 67,5%: "
-                     f"quando a época e o mercado discordam, é o mercado que costuma ter razão. "
+                     f"{int(p_mkt * 100 + 0.5)}%. "  # o histórico (835 jogos) explica-se uma só vez, no topo do separador
                      f"Não apostes contra {team}; se quiseres entrar, é a favor e cedo, porque a odd tende a baixar até ao jogo.",
             "estado": "em observação"}
 
@@ -361,12 +360,16 @@ def risco(games, now, n=6, paused=()):
                 continue  # o teu CLV neste mercado está negativo: pausa até mudar
             for x in m["selections"]:
                 if RISK_ODDS[0] <= x["min_odd"] <= RISK_ODDS[1]:
-                    out.append({"game_id": g["id"], "home": g["home"], "away": g["away"], "kickoff": g["kickoff"], "league": g["league"],
+                    # handicap −0,5 é a mesma aposta que a vitória seca: conta como uma só
+                    eq = {("ah:casa", -0.5): "1x2:1", ("ah:fora", 0.5): "1x2:2"}.get((x["sel"], m.get("line")), x["sel"])
+                    out.append({"eq": eq, "game_id": g["id"], "home": g["home"], "away": g["away"], "kickoff": g["kickoff"], "league": g["league"],
                                 "sel": x["sel"], "label": x["label"], "market": x["market"], "p": x["p"], "min_odd": x["min_odd"],
                                 "fair_odd": x["fair_odd"], "best_odd": x["best_odd"], "best_book": x["best_book"], "edge": x["edge"], "fonte": x.get("fonte"),
                                 "valor": bool(x["edge"] is not None and x["edge"] >= MIN_EDGE),
                                 "stake": stake(x["p"], max(x["best_odd"] or 0, x["min_odd"]), 100, cap=0.01)})
     out.sort(key=lambda x: (not x["valor"], -(x["edge"] if x["edge"] is not None else -1)))
+    seen = set()
+    out = [x for x in out if (x["game_id"], x["eq"]) not in seen and not seen.add((x["game_id"], x["eq"]))]
     return out[:n]
 
 
