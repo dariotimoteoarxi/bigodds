@@ -170,7 +170,8 @@ def alerta(g):
     team = g["home"] if side == "1x2:1" else g["away"]
     return {"equipa": team, "p_mercado": round(p_mkt, 3), "p_epoca": round(p_mod, 3),
             "texto": f"Os números da época dão a {team} só {int(p_mod * 100 + 0.5)}% de vitória, mas o mercado dá-lhe "
-                     f"{int(p_mkt * 100 + 0.5)}%. Em 835 casos assim, o favorito ganhou 67,5%, mais do que o mercado previa. "
+                     f"{int(p_mkt * 100 + 0.5)}%. No histórico (835 jogos assim) o mercado dava em média 63,6% ao favorito e ele ganhou 67,5%: "
+                     f"quando a época e o mercado discordam, é o mercado que costuma ter razão. "
                      f"Não apostes contra {team}; se quiseres entrar, é a favor e cedo, porque a odd tende a baixar até ao jogo.",
             "estado": "em observação"}
 

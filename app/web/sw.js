@@ -17,7 +17,7 @@ self.addEventListener('fetch', e => {
   if (e.request.mode !== 'navigate') return;  // só a página: sem rede, mostra um aviso em vez do dinossauro do Chrome
   e.respondWith(fetch(e.request).catch(() => new Response(
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<body style="background:#F2F5FA;color:#0E1930;font:16px system-ui;display:grid;place-items:center;height:100vh;margin:0;text-align:center">' +
-    '<div><h2>Sem ligação</h2><p>O Bigodds precisa de internet. Tenta outra vez daqui a pouco.</p></div>',
+    '<body style="background:#F2F5FA;color:#0E1930;font:16px system-ui;margin:0;padding:72px 24px">' +
+    '<h2>Sem ligação</h2><p>O Bigodds precisa de internet.</p><button onclick="location.reload()" style="font:600 16px system-ui;padding:12px 18px;border:0;border-radius:12px;background:#0E1930;color:#F2F5FA">Tentar outra vez</button>',
     { headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
 });

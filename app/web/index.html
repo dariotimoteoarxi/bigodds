@@ -102,7 +102,7 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .note.stop { background: rgba(232, 111, 94, .10); } .note.stop b { color: var(--red); }
   .note.ok { background: rgba(87, 212, 154, .07); } .note.ok b { color: var(--lime); }
   .note b { color: var(--blue); font-weight: 600; }
-  .empty { text-align: center; padding: 48px 12px; color: var(--muted); }
+  .empty { padding: 40px 4px; color: var(--muted); }
   .empty h3 { font: 600 22px var(--serif); color: var(--ink); margin: 0 0 6px; }
 
   .section-title { font: 600 24px var(--serif); margin: 30px 0 4px; }
@@ -117,7 +117,7 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
     .tip .foot .btn { width: 100%; padding: 9px 6px; text-align: center; justify-content: center; }
     .minodd { padding: 5px 10px; font-size: 14px; }
   }
-  .opt.low { opacity: .5; } .opt.low .name::after { content: " · abaixo de 1,20"; font: 500 11px var(--tech); color: var(--faint); }
+  .opt.low .name::after { content: " · odd abaixo de 1,20"; font: 600 12px var(--sans); color: var(--amber); }
   .bactions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; } .bactions .btn { display: flex; justify-content: center; align-items: center; gap: 8px; cursor: pointer; margin: 0; padding: 12px 10px; }
   .lv-note { margin: 12px 0 0; display: inline-block; padding: 3px 10px; border-radius: 999px; background: rgba(var(--ov), .04); border: 1px solid var(--line-soft); color: var(--faint); font: 500 12px var(--tech); }
   .viewsw { margin: 10px 0 6px; max-width: 320px; } .viewsw button { padding: 7px 10px; } .howto summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
@@ -559,6 +559,14 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .tctx { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
   .tip.compact .foot { border-top: 0; padding-top: 0; }
   .tip.compact.live { opacity: 1; }
+  .hojetabs { margin-top: 6px; }
+  /* toque e leitura no telemóvel: rótulos da barra legíveis, sombra leve, alvos de 40px+, fechar sempre à vista */
+  @media (max-width: 640px) { nav.bottom button { color: var(--muted); font-size: 11.5px; } nav.bottom { box-shadow: 0 8px 24px -12px rgba(14, 25, 48, .3); } }
+  .mini { min-height: 40px; padding: 0 12px; font-size: 14px !important; } .mini[data-del] { color: var(--red) !important; }
+  .miniseg button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+  .close { position: sticky; top: 8px; display: block; margin: 0 -6px -40px auto; z-index: 5; width: 40px; height: 40px; box-shadow: 0 2px 8px -2px rgba(14, 25, 48, .25); }
+  .gtabs button { min-height: 42px; }
+  input[inputmode="decimal"], .search, .field input { font-size: 16px !important; }  /* abaixo de 16px o iPhone faz zoom ao tocar */
   .last5 { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 4px 0 16px; }
   .last5 b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
   .last5 p { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 14px; }
@@ -594,7 +602,7 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
   .mkt details.opt > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) 52px 58px; gap: 10px; align-items: center; padding: 12px 0; cursor: pointer; }
   .mkt details.opt > summary::-webkit-details-marker { display: none; }
   .mkt details.opt .name { font-weight: 600; font-size: 15px; line-height: 1.25; color: var(--ink); }
-  .mkt details.opt .pc { color: var(--ink); } .mkt details.opt.low { opacity: .55; }
+  .mkt details.opt .pc { color: var(--ink); }
   .mkt details.opt .pc { font: 700 18px var(--serif); text-align: right; font-variant-numeric: tabular-nums; }
   .mkt details.opt .mo { font: 600 14px var(--serif); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
   .mkt details.opt[open] { padding-bottom: 14px; } .mkt details.opt > .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; } .mkt details.opt > .track { display: block; }
@@ -718,9 +726,16 @@ document.querySelector('meta[name=theme-color]').content = document.documentElem
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 2) => Number(n).toLocaleString('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d });
-const eur = n => (n < 0 ? '−' : '') + fmt(Math.abs(n)) + ' €';
+const eur = n => (n < 0 ? '−' : '') + fmt(Math.abs(n)) + '\u00a0€';  // espaço que não parte: o € nunca fica sozinho na linha
 const signed = n => (n > 0.004 ? '+' : n < -0.004 ? '−' : '') + fmt(Math.abs(n)) + ' €';
 const pc = p => Math.round(p * 100) + '%';
+const TEAM = { 'Sp Lisbon': 'Sporting', 'Sp Braga': 'Braga', 'Guimaraes': 'Vitória SC', 'Famalicao': 'Famalicão', 'Maritimo': 'Marítimo',
+  'Espanol': 'Espanyol', 'Alaves': 'Alavés', 'La Coruna': 'La Coruña', 'Ath Bilbao': 'Athletic', 'Ath Madrid': 'Atlético Madrid', 'Sociedad': 'Real Sociedad',
+  'Vallecano': 'Rayo Vallecano', 'Cadiz': 'Cádiz', 'Almeria': 'Almería', 'Leganes': 'Leganés', "M'gladbach": 'Gladbach', 'Ein Frankfurt': 'Eintracht Frankfurt',
+  'FC Koln': 'Köln', 'Bayern Munich': 'Bayern', "Nott'm Forest": 'Nottingham Forest', 'Paris SG': 'PSG', 'St Etienne': 'Saint-Étienne' };
+const T = n => TEAM[n] || n;
+const TL = s => String(s ?? '').replace(/Sp Lisbon|Sp Braga|Guimaraes|Famalicao|Maritimo|Espanol|Alaves|La Coruna|Ath Bilbao|Ath Madrid|Vallecano|Cadiz|Almeria|Leganes|M'gladbach|Ein Frankfurt|FC Koln|Bayern Munich|Nott'm Forest|Paris SG|St Etienne/g, m => TEAM[m]);
+console.assert(T('Sp Lisbon') === 'Sporting' && TL('Sp Lisbon: menos de 2,5 amarelos') === 'Sporting: menos de 2,5 amarelos' && TL('Sociedad') === 'Sociedad', 'nomes');
 const oddf = n => Number(n).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 3 });  // como a casa: 1,248
 const hm = iso => new Date(iso).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -890,7 +905,7 @@ function odd150Block(now) {
   const row = (k, g, label, p, mo, body) => `<article class="tip compact${openTips.has(k) ? ' open' : ''}">
       <div class="trow" role="button" tabindex="0" aria-expanded="${openTips.has(k)}" data-tip="${esc(k)}">${timeCell(g)}${teamsCell(g)}${pickBtn(label, p, mo, false)}</div>
       <div class="tbody">${body}</div></article>`;
-  const act = (gid, sel, p, label) => `<div class="tact"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(gid)}" data-sel="${esc(sel)}" data-p="${p}" data-label="${esc(label)}" aria-label="Odd da tua casa em ${esc(label)}">
+  const act = (gid, sel, p, label) => `<div class="tact"><input class="oddchk" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(gid)}" data-sel="${esc(sel)}" data-p="${p}" data-label="${esc(label)}" aria-label="Odd da tua casa em ${esc(label)}">
       <button class="btn primary" data-bet="${esc(gid)}" data-sel="${esc(sel)}">Registar</button><span class="meta chkout"></span></div>
       <div class="foot"><span class="grow"></span><button class="btn ghost small" data-game="${esc(gid)}">Ver jogo</button><button class="btn ghost small" data-add="${esc(gid)}" data-sel="${esc(sel)}">+ Boletim</button></div>`;
   return howto('Odds de 1,50 a 1,60 só nos 4 mercados em que sou mais fiável nesta faixa: mais de 1,5 golos, amarelos «mais de», amarelos da equipa da casa «menos de» e «casa marca». No teste de 2025/26 e 2026/27 acertaram acima do que prometiam (entrando à odd mínima: +7,5%, +3,6%, +2,6% e +0,5% por aposta). Acertam cerca de 2 em cada 3: aposta menos em cada uma.', 'Porquê estes mercados')
@@ -910,15 +925,15 @@ function riscoBlock() {
     ${[...R].sort((a, b) => a.kickoff.localeCompare(b.kickoff)).map((r, i, A) => `${i && A[i - 1].kickoff.slice(0, 10) === r.kickoff.slice(0, 10) ? '' : dayHead(r.kickoff.slice(0, 10), A.filter(x => x.kickoff.slice(0, 10) === r.kickoff.slice(0, 10)).length, ['aposta', 'apostas'])}<article class="tip compact${openTips.has('r|' + r.game_id + r.sel) ? ' open' : ''}">
       <div class="trow" role="button" tabindex="0" aria-expanded="${openTips.has('r|' + r.game_id + r.sel)}" data-tip="${esc('r|' + r.game_id + r.sel)}">
         <span class="t"><b>${hm(r.kickoff)}</b><small>${flag(r.league, 12)}</small></span>
-        <span class="teams"><b>${esc(r.home)}</b><b>${esc(r.away)}</b></span>
+        <span class="teams"><b>${esc(T(r.home))}</b><b>${esc(T(r.away))}</b></span>
         ${pickBtn(r.label, r.p, r.min_odd, false)}</div>
       <div class="tbody">
-      <p class="tctx">${esc(r.market)} · ${esc(r.league)} · justa ${fmt(r.fair_odd)}${r.fonte ? ` (${r.fonte === 'Betfair Exchange' ? 'Betfair' : 'média das casas'}, sem margem)` : ''}</p>
+      <p class="tctx">${esc(r.market)} · ${esc(r.league)} · odd justa ${fmt(r.fair_odd)}${r.fonte ? ` (${r.fonte === 'Betfair Exchange' ? 'Betfair' : 'média das casas'}, sem margem)` : ''}</p>
       <p class="why">${r.valor ? `<b style="color:var(--lime)">Valor confirmado:</b> a ${esc(r.best_book)} paga ${fmt(r.best_odd)}, ${fmt(r.edge * 100, 1)}% acima do justo.`
         : r.best_odd ? `A melhor casa que vejo (${esc(r.best_book)}) paga ${fmt(r.best_odd)}, abaixo do mínimo. Vê se a 22bet ou a Betclic pagam ${fmt(r.min_odd)} ou mais.`
         : 'Sem odds das casas que acompanho: vê se a 22bet ou a Betclic pagam o mínimo.'}
         Valor sugerido: ${eur(bank() * Math.min(0.01, r.stake / 100))}.</p>
-      <div class="tact"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(r.game_id)}" data-sel="${esc(r.sel)}" data-p="${r.p}" aria-label="Odd da tua casa em ${esc(r.label)}">
+      <div class="tact"><input class="oddchk" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(r.game_id)}" data-sel="${esc(r.sel)}" data-p="${r.p}" aria-label="Odd da tua casa em ${esc(r.label)}">
         <button class="btn primary" data-bet="${esc(r.game_id)}" data-sel="${esc(r.sel)}">Registar</button><span class="meta chkout"></span></div>
       <div class="foot"><span class="grow"></span><button class="btn ghost small" data-game="${esc(r.game_id)}">Ver jogo</button>
         <button class="btn ghost small" data-add="${esc(r.game_id)}" data-sel="${esc(r.sel)}">+ Boletim</button></div></div></article>`).join('')}`;
@@ -928,7 +943,7 @@ function alertas(now) {
   if (!al.length) return '';
   return `<details class="howto"><summary>Como funciona</summary><p>Onde o apostador comum costuma errar. Leitura em observação: os números vêm do histórico e vou confirmando com os resultados.</p></details>
     ${al.map(g => `<div class="tip" style="border-color:rgba(242,182,50,.35)"><div class="when"><b>${dayLabel(g.kickoff)}</b> ${hm(g.kickoff)}<span class="dot"></span>${esc(g.league)}</div>
-      <div class="match">${esc(g.home)} – ${esc(g.away)}</div>
+      <div class="match">${esc(T(g.home))} – ${esc(T(g.away))}</div>
       <div class="vs" style="margin:0 0 10px"><div class="team"><span class="pos">Mercado</span><b style="font:600 24px var(--tech)">${pc(g.alerta.p_mercado)}</b></div>
         <div class="team"><span class="pos">Números da época</span><b style="font:600 24px var(--tech)">${pc(g.alerta.p_epoca)}</b></div></div>
       <p class="why" style="margin-top:0">${esc(g.alerta.texto)}</p>
@@ -953,7 +968,10 @@ function hojeTabs(tips, now) {
   }[hojeTab]();
   return `<div class="seg hojetabs" role="tablist">${tabs.map(([k, t, n]) => `<button role="tab" data-htab="${k}" aria-pressed="${k === hojeTab}">${t} <span class="tn">${n}</span></button>`).join('')}</div>${body}`;
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (b) { hojeTab = b.dataset.htab; store.set('hojeTab', hojeTab); renderHoje(); } });
+// ao mudar de separador, o conteúdo começa no topo (com os separadores à vista), não a meio da lista anterior
+const toTabs = sel => { const t = document.querySelector(sel); if (!t) return; const y = t.getBoundingClientRect().bottom + scrollY - 70;  // fundo do bloco de cima (não é fixo)
+  if (scrollY > y) scrollTo({ top: y }); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (b) { const y0 = scrollY; hojeTab = b.dataset.htab; store.set('hojeTab', hojeTab); renderHoje(); scrollTo({ top: y0 }); toTabs('#hoje .hero'); } });
 function renderHoje() {
   const sel = data.selecao, byId = Object.fromEntries(data.games.map(g => [g.id, g])), now = Date.now(), hour = new Date().getHours();
   const hello = (hour < 13 ? 'Bom dia' : hour < 20 ? 'Boa tarde' : 'Boa noite') + (me ? ', ' + me : '');
@@ -1011,7 +1029,7 @@ function dupla140(dia, now) {
   return best;
 }
 function duplaCard(d) {
-  const leg = x => `<div class="leg"><span><b>${esc(x.label)}</b></span><small>${esc(x.g.home)} – ${esc(x.g.away)} · ${hm(x.g.kickoff)}</small><span class="p">${pc(x.p_est)}</span></div>`;
+  const leg = x => `<div class="leg"><span><b>${esc(x.label)}</b></span><small>${esc(T(x.g.home))} – ${esc(T(x.g.away))} · ${hm(x.g.kickoff)}</small><span class="p">${pc(x.p_est)}</span></div>`;
   return `<div class="slip"><div class="slip-h"><div><span class="eyebrow" style="margin:0">2 jogos · odd 1,40–1,60</span><br><b>Dupla de odd mais alta</b></div>
       <div style="text-align:right"><span class="big">${pc(d.pp)}</span><br><span class="eyebrow" style="margin:0">acertar as duas</span></div></div>
       ${leg(d.a)}${leg(d.b)}
@@ -1022,7 +1040,7 @@ function raspadinhas(sel, byId) {
   const d = sel.dia && dupla140(sel.dia, Date.now());
   if (!sel.boletins || !sel.boletins.length) return d ? duplaCard(d) : '';
   const leg = o => { const g = byId[o.game_id] || o.jogo;
-    return `<div class="leg2"><span class="t"><b>${hm(g.kickoff)}</b><small>${flag(g.league, 12)}</small></span><span class="teams"><b>${esc(g.home)}</b><b>${esc(g.away)}</b>${o.revisao ? '<em class="rev">em revisão</em>' : ''}</span>
+    return `<div class="leg2"><span class="t"><b>${hm(g.kickoff)}</b><small>${flag(g.league, 12)}</small></span><span class="teams"><b>${esc(T(g.home))}</b><b>${esc(T(g.away))}</b>${o.revisao ? '<em class="rev">em revisão</em>' : ''}</span>
       ${pickBtn(o.label, o.p, o.min_odd, false)}</div>`; };
   return `${sel.boletins.map((b, bi) => `<div class="slip"><div class="slip-h"><div><span class="eyebrow" style="margin:0">${b.pernas.length} jogos</span><br><b>${esc(b.nome)}</b></div>
       <div style="text-align:right"><span class="big">${pc(b.p)}</span><br><span class="eyebrow" style="margin:0">acertar tudo</span></div></div>
@@ -1045,9 +1063,9 @@ function daySheet() {
   if (!rows.length) return toast('Já registaste todas as apostas do dia que ainda não começaram');
   openSheet(`<div class="grab"></div><p class="eyebrow">Registar apostas do dia</p><h2>Escreve a odd de cada uma</h2>
     <p class="sub">Só guardo as que tiverem odd. O valor vem calculado; podes mudá-lo.</p>
-    ${rows.map((r, i) => `<div class="legedit dayrow"><div><b>${esc(r.s.label)}</b><small>${esc(r.g.home)} – ${esc(r.g.away)} · ${hm(r.g.kickoff)} · mín. ${fmt(Math.max(ODD_FLOOR, r.s.min_odd_est))}</small></div>
-      <input data-do="${i}" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${cardOdd(r.g.id, r.p.sel) || ''}" aria-label="Odd de ${esc(r.s.label)}">
-      <input data-dv="${i}" type="number" inputmode="decimal" step="0.5" min="0.5" placeholder="€" aria-label="Valor de ${esc(r.s.label)}"></div>`).join('')}
+    ${rows.map((r, i) => `<div class="legedit dayrow"><div><b>${esc(r.s.label)}</b><small>${esc(T(r.g.home))} – ${esc(T(r.g.away))} · ${hm(r.g.kickoff)} · mín. ${fmt(Math.max(ODD_FLOOR, r.s.min_odd_est))}</small></div>
+      <input data-do="${i}" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${cardOdd(r.g.id, r.p.sel) || ''}" aria-label="Odd de ${esc(r.s.label)}">
+      <input data-dv="${i}" type="text" inputmode="decimal" step="0.5" min="0.5" placeholder="€" aria-label="Valor de ${esc(r.s.label)}"></div>`).join('')}
     <div class="preview" id="dpv"></div>
     <button class="btn primary" id="saveDay" style="width:100%">Guardar</button>`);
   const val = i => parseFloat(($(`[data-do="${i}"]`).value || '').replace(',', '.'));
@@ -1085,9 +1103,9 @@ const timeCell = g => { const l = g.live && g.live.estado !== 'pre' ? g.live : n
   return `<span class="t">${l ? `<span class="lvmin${l.estado === 'post' ? ' fim' : ''}">${l.estado === 'post' ? 'Fim' : `<i></i>${esc(l.fase === 'STATUS_HALFTIME' ? 'Int.' : l.minuto || '')}`}</span>`
     : `<b>${hm(g.kickoff)}</b><small>${flag(g.league, 12)}</small>`}</span>`; };
 const teamsCell = (g, extra = '') => { const l = g.live && g.live.estado !== 'pre' ? g.live : null;
-  return `<span class="teams">${l ? `<b class="sc"><span>${esc(g.home)}</span><em>${l.hg}</em></b><b class="sc"><span>${esc(g.away)}</span><em>${l.ag}</em></b>` : `<b>${esc(g.home)}</b><b>${esc(g.away)}</b>`}${extra}</span>`; };
+  return `<span class="teams">${l ? `<b class="sc"><span>${esc(T(g.home))}</span><em>${l.hg}</em></b><b class="sc"><span>${esc(T(g.away))}</span><em>${l.ag}</em></b>` : `<b>${esc(T(g.home))}</b><b>${esc(T(g.away))}</b>`}${extra}</span>`; };
 // botão da aposta (como o botão de odd das apps de apostas): mercado, acerto e odd mínima num só toque
-const pickBtn = (label, p, minOdd, rec) => `<span class="pickbtn${rec ? ' rec' : ''}"><small>${esc(label)}</small><span class="pv"><b>${pc(p)}</b>${minOdd ? `<em>${fmt(Math.max(ODD_FLOOR, minOdd))}+</em>` : ''}</span></span>`;
+const pickBtn = (label, p, minOdd, rec) => `<span class="pickbtn${rec ? ' rec' : ''}"><small>${esc(TL(label))}</small><span class="pv"><b>${pc(p)}</b>${minOdd ? `<em>mín. ${fmt(Math.max(ODD_FLOOR, minOdd))}</em>` : ''}</span></span>`;
 let openTips = null;  // apostas abertas no Hoje (a próxima abre sozinha da 1.ª vez)
 // "daqui a 2 h 10" até ao próximo jogo (só se for nas próximas 12 h)
 const untilKo = ko => { const m = Math.round((new Date(ko) - Date.now()) / 60000); return m > 0 && m < 720 ? ` · daqui a ${m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` : `${m} min`}` : ''; };
@@ -1100,13 +1118,13 @@ function tipCard(p, g, now, lead) {
     <div class="trow" role="button" tabindex="0" aria-expanded="${open}" data-tip="${esc(key)}">
       <span class="t">${started ? (g.live ? `<span class="lvmin${g.live.estado === 'post' ? ' fim' : ''}">${g.live.estado === 'post' ? 'Fim' : `<i></i>${esc(g.live.fase === 'STATUS_HALFTIME' ? 'Int.' : g.live.minuto || '')}`}</span>` : '<small>a começar</small>')
         : `<b>${hm(g.kickoff)}</b><small>${dayLabel(g.kickoff) === 'Hoje' ? '' : esc(dayLabel(g.kickoff)) + ' · '}${flag(g.league, 12)}</small>`}</span>
-      <span class="teams">${g.live ? `<b class="sc"><span>${esc(g.home)}</span><em>${g.live.hg}</em></b><b class="sc"><span>${esc(g.away)}</span><em>${g.live.ag}</em></b>` : `<b>${esc(g.home)}</b><b>${esc(g.away)}</b>`}</span>
-      ${pickBtn(p.label, p.p, p.min_odd, !isBet(g, p.sel))}
+      <span class="teams">${g.live ? `<b class="sc"><span>${esc(T(g.home))}</span><em>${g.live.hg}</em></b><b class="sc"><span>${esc(T(g.away))}</span><em>${g.live.ag}</em></b>` : `<b>${esc(T(g.home))}</b><b>${esc(T(g.away))}</b>`}</span>
+      ${pickBtn(p.label, p.p, p.min_odd, lead && !isBet(g, p.sel))}
     </div>
     ${L ? `<div class="lvnote ${/^a ganhar/.test(L.note) ? 'won' : /^a perder/.test(L.note) ? 'lost' : L.cls}" style="font-weight:600;margin:8px 0 0">${esc(L.note)}</div>` : ''}
     <div class="tbody">
-    <p class="tctx">${esc(p.titulo)} · ${esc(g.league)} · justa ${fmt(p.fair_odd || 1 / p.p)}${path22(p) ? ` · 22bet › ${esc(path22(p))}${needs22([p]) ? ' (só 22bet)' : ''}` : ''}</p>
-    <div class="tact">${started || isBet(g, p.sel) ? '' : `<input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(p.sel)}" data-p="${p.p}" data-label="${esc(p.label)}" data-market="${esc(p.market || '')}" aria-label="Odd que a tua casa dá em ${esc(p.label)}">`}
+    <p class="tctx">${esc(p.titulo)} · ${esc(g.league)} · odd justa ${fmt(p.fair_odd || 1 / p.p)}${path22(p) ? ` · 22bet › ${esc(path22(p))}${needs22([p]) ? ' (só 22bet)' : ''}` : ''}</p>
+    <div class="tact">${started || isBet(g, p.sel) ? '' : `<input class="oddchk" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(p.sel)}" data-p="${p.p}" data-label="${esc(p.label)}" data-market="${esc(p.market || '')}" aria-label="Odd que a tua casa dá em ${esc(p.label)}">`}
       ${isBet(g, p.sel) ? '<button class="btn ghost" disabled>Registada</button>' : `<button class="btn primary" data-bet="${esc(g.id)}" data-sel="${esc(p.sel)}" ${finished(g) ? 'disabled' : ''}>Registar</button>`}
       <span class="meta chkout"></span></div>
     ${(() => { const h = !started && line140(g, p); return h ? `<div class="hi140"><span>Odd mais alta</span><b>${esc(h.label)}</b><em>${pc(h.p_est)} · entra com ${fmt(h.min_odd_est)}</em></div>` : ''; })()}
@@ -1205,7 +1223,7 @@ function renderJogos() {
   let last = '';
   for (const g of shown) {
     const k = g.kickoff.slice(0, 10);
-    if (k !== last) { html += dayHead(k, shown.filter(x => x.kickoff.startsWith(k)).length); last = k; }
+    if (k !== last) { html += dayHead(k, shown.filter(x => x.kickoff.startsWith(k)).length, ['jogo com odds', 'jogos com odds']); last = k; }
     html += gameRow(g);
   }
   $('#jogos').innerHTML = html;
@@ -1230,12 +1248,12 @@ function marketBlock(g, m) {
   const best = Math.max(...m.selections.map(s => s.p_est));
   return `<div class="mkt"><div class="mkt-h">${esc(m.title)}<span>acerto estimado · confiança</span></div>
     ${m.selections.map(s => `<div class="opt ${s.p_est === best ? 'top' : ''}">
-      <span class="name">${esc(s.label)}</span><span class="pc">${pc(s.p_est)}</span>
+      <span class="name">${esc(TL(s.label))}</span><span class="pc">${pc(s.p_est)}</span>
       <span class="track ${s.conf}"><i style="width:${s.p_est * 100}%"></i></span>
       <span class="meta">${confDots(s.conf)}<span>odd justa <b>${fmt(1 / s.p_est)}</b></span><span>entra a ≥ <b>${fmt(s.min_odd_est)}</b></span>
         ${s.best_odd ? `<span>${esc(s.best_book)} ${fmt(s.best_odd)}</span>` : ''}<span class="grow"></span>
         <button class="btn ghost small" data-add="${esc(g.id)}" data-sel="${esc(s.sel)}" aria-label="Juntar ao boletim">+ Boletim</button>
-        <input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd?" data-chk="${esc(g.id)}" data-sel="${esc(s.sel)}" aria-label="Odd que a tua casa dá em ${esc(s.label)}">
+        <input class="oddchk" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd?" data-chk="${esc(g.id)}" data-sel="${esc(s.sel)}" aria-label="Odd que a tua casa dá em ${esc(s.label)}">
         <button class="btn ghost small" data-bet="${esc(g.id)}" data-sel="${esc(s.sel)}">Registar</button></span>
       <span class="meta chkout" data-out="${esc(g.id + '|' + s.sel)}"></span>
     </div>`).join('')}</div>`;
@@ -1276,8 +1294,8 @@ function cacaValor(g) {
   for (const r of rows) (groups[fam[r.market] || 'Golos e resultado'] ||= []).push(r);
   return `<div class="cv"><h3>Caça-valor</h3>${howto('Escreve a odd que a tua casa dá em cada linha. Calculo o valor de cada uma (odd × acerto − 1) e escolho a melhor a partir de 1,30, só entre as de 70% ou mais. As linhas com ● estão na faixa-alvo (74–80%). Cada odd fica guardada para eu aprender onde a casa paga acima do justo.')}
     ${Object.entries(groups).map(([t, rs]) => `<p class="cvt">${t}</p>${rs.sort((a, b) => b.p_est - a.p_est).map(r => `<div class="lad ${r.p_est >= 0.74 && r.p_est <= 0.80 ? 'alvo' : ''}" data-p="${r.p_est}">
-      <span class="name">${esc(r.label)}</span><span class="pc">${pc(r.p_est)}</span><span class="fair">justa ${fmt(1 / r.p_est)}</span>
-      <input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd?" data-chk="${esc(g.id)}" data-sel="${esc(r.sel)}" data-p="${r.p_est}" aria-label="Odd da tua casa em ${esc(r.label)}">
+      <span class="name">${esc(TL(r.label))}</span><span class="pc">${pc(r.p_est)}</span><span class="fair">justa ${fmt(1 / r.p_est)}</span>
+      <input class="oddchk" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd?" data-chk="${esc(g.id)}" data-sel="${esc(r.sel)}" data-p="${r.p_est}" aria-label="Odd da tua casa em ${esc(r.label)}">
       <span class="meta chkout"></span></div>`).join('')}`).join('')}
     <p class="cvbest" aria-live="polite"></p></div>`;
 }
@@ -1287,11 +1305,11 @@ function espBlock(g) {
   const best = Math.max(...es.map(s => s.p_est));
   // uma linha por mercado (nome, acerto, odd mínima); o resto abre ao tocar; a melhor vem aberta
   return `<div class="mkt">${es.map(s => `<details class="opt ${s.p_est === best ? 'top' : ''} ${s.min_odd_est < ODD_FLOOR ? 'low' : ''}"${s.p_est === best ? ' open' : ''}>
-      <summary><span class="name">${esc(s.label)}</span><span class="pc">${pc(s.p_est)}</span><span class="mo">${fmt(Math.max(ODD_FLOOR, s.min_odd_est))}+</span></summary>
+      <summary><span class="name">${esc(TL(s.label))}</span><span class="pc">${pc(s.p_est)}</span><span class="mo">${fmt(Math.max(ODD_FLOOR, s.min_odd_est))}+</span></summary>
       <span class="track ${s.conf}"><i style="width:${s.p_est * 100}%"></i></span>
       <span class="meta">${confDots(s.conf)}${s.hist ? `<span>histórico ${pc(s.hist.acerto)} em ${s.hist.n} jogos</span>` : ''}</span>
-      <span class="meta why2">${esc(s.texto)}</span>${s.onde ? `<span class="meta">${esc(s.onde)}</span>` : ''}
-      <div class="tact"><input class="oddchk" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(s.sel)}" aria-label="Odd que a tua casa dá em ${esc(s.label)}">
+      <span class="meta why2">${esc(TL(s.texto))}</span>${s.onde ? `<span class="meta">${esc(s.onde)}</span>` : ''}
+      <div class="tact"><input class="oddchk" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd da casa" data-chk="${esc(g.id)}" data-sel="${esc(s.sel)}" aria-label="Odd que a tua casa dá em ${esc(s.label)}">
         <button class="btn primary" data-bet="${esc(g.id)}" data-sel="${esc(s.sel)}">Registar</button><span class="meta chkout" data-out="${esc(g.id + '|' + s.sel)}"></span></div>
       <button class="btn ghost small" data-add="${esc(g.id)}" data-sel="${esc(s.sel)}" style="margin-top:8px">+ Boletim</button>
     </details>`).join('')}</div>`;
@@ -1319,7 +1337,7 @@ function compareBlock(g) {
       <span class="b l"><i class="${best === 'h' ? 'on' : ''}" style="width:${h / mx * 100}%"></i></span><span class="b"><i class="${best === 'a' ? 'on' : ''}" style="width:${w / mx * 100}%"></i></span></div>`; };
   const fm = t => `<div class="form">${a.teams[t].forma.map(f => `<span class="${f.r}" title="${esc(f.s + ' ' + (f.loc === 'C' ? 'em casa' : 'fora') + ' vs ' + f.opp)}">${f.r}</span>`).join('')}</div>`;
   const tb = t => { const x = a.teams[t].tabela; return x ? `${x.pos}.º · ${x.pts} pts` : ''; };
-  return `<div class="cmphead"><div><b>${esc(g.home)}</b><small>${tb(g.home)}</small>${fm(g.home)}</div><div class="r"><b>${esc(g.away)}</b><small>${tb(g.away)}</small>${fm(g.away)}</div></div>
+  return `<div class="cmphead"><div><b>${esc(T(g.home))}</b><small>${tb(g.home)}</small>${fm(g.home)}</div><div class="r"><b>${esc(T(g.away))}</b><small>${tb(g.away)}</small>${fm(g.away)}</div></div>
     <div class="last5">${[g.home, g.away].map(t => `<div><b>${esc(t)}: últimos 5</b>${a.teams[t].forma.map(f => `<p><span class="form"><span class="${f.r}">${f.r}</span></span>${esc(f.s)} ${f.loc === 'C' ? 'em casa com' : 'fora com'} ${esc(f.opp)}</p>`).join('')}</div>`).join('')}</div>
     <p class="meta" style="margin:0 0 6px">Médias por jogo na época (${H.j || 0} e ${A.j || 0} jogos).</p>${rows.map(row).join('')}
     ${mu.hg != null ? `<div class="expect"><span>Para este jogo espero</span><b>${fmt(mu.hg, 1)} – ${fmt(mu.ag, 1)}</b> golos${mu.hc != null ? ` · <b>${fmt(mu.hc, 1)} – ${fmt(mu.ac, 1)}</b> cantos` : ''}${mu.y != null ? ` · <b>${fmt(mu.y, 1)}</b> amarelos no total` : ''}</div>` : ''}`;
@@ -1339,9 +1357,9 @@ function gameSheet(id) {
       ${books.map(b => `<tr><td>${esc(b)}</td>${m.selections.map(s => { const o = s.offers.find(x => x.book === b); return `<td>${o ? fmt(o.odd) : '–'}</td>`; }).join('')}</tr>`).join('')}
       </tbody></table>`; }).join('');
   openSheet(`<div class="grab"></div><p class="eyebrow">${hm(g.kickoff)} · ${esc(g.league)}</p>
-    <h2>${esc(g.home)} – ${esc(g.away)}</h2>
+    <h2>${esc(T(g.home))} – ${esc(T(g.away))}</h2>
     ${liveBox(g)}
-    ${pk ? `<div class="gpick"><div><small>A minha aposta para este jogo</small><b>${esc(pk.label)}</b><span>entra com ${fmt(Math.max(ODD_FLOOR, pk.min_odd))}+</span></div>${ring(pk.p)}</div>` : ''}
+    ${pk ? `<div class="gpick"><div><small>A minha aposta para este jogo</small><b>${esc(TL(pk.label))}</b><span>entra com ${fmt(Math.max(ODD_FLOOR, pk.min_odd))}+</span></div>${ring(pk.p)}</div>` : ''}
     ${probBar(g)}
     <p class="sub">${pk ? '' : 'Não está na seleção do dia. Podes registar qualquer aposta em baixo.'}</p>
     ${g.nota ? `<div class="note"><b>Notícias:</b> ${esc(g.nota)}</div>` : ''}
@@ -1359,7 +1377,7 @@ function gameSheet(id) {
     ${refBlock(g) ? `<h3>Árbitro</h3>${refBlock(g)}` : ''}
     <h3>Confrontos diretos</h3>${h2hBlock(g)}</div>
     <div data-gpane="leitura"${gTab === 'leitura' ? '' : ' hidden'}>
-    ${a ? `<ul class="reads">${a.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    ${a ? `<ul class="reads">${a.notes.map(n => g.mu && g.mu.hg != null && n.startsWith('Golos esperados') ? n.replace(/^Golos esperados [^;]+/, `Golos esperados ${fmt(g.mu.hg, 1)}–${fmt(g.mu.ag, 1)}`) : n).map(n => `<li>${esc(TL(n)).replace(/(\d)-(\d)/g, '$1\u2011$2')}</li>`).join('')}</ul>` : ''}
     <details><summary>Outros mercados (1X2, golos 2,5, handicap) e odds das casas</summary>${g.markets.map(m => marketBlock(g, m)).join('')}${odds}</details></div>`);
 }
 let gTab = 'mercados';
@@ -1401,13 +1419,13 @@ async function quickBet(id, selId) {
 function betSheet(id, selId) {
   const { g, s } = selFor(id, selId), o0 = cardOdd(id, selId);
   const st = betStake(s, o0).toFixed(2);
-  openSheet(`<div class="grab"></div><p class="eyebrow">Registar aposta</p><h2>${esc(s.label)}</h2>
-    <p class="sub">${esc(s.market)} · ${esc(g.home)} – ${esc(g.away)} · ${hm(g.kickoff)}</p>
+  openSheet(`<div class="grab"></div><p class="eyebrow">Registar aposta</p><h2>${esc(TL(s.label))}</h2>
+    <p class="sub">${esc(s.market)} · ${esc(T(g.home))} – ${esc(T(g.away))} · ${hm(g.kickoff)}</p>
     <div class="opt" style="border:1px solid var(--line-soft);border-radius:12px"><span class="name">Acerto estimado</span><span class="pc">${pc(s.p_est)}</span>
       <span class="track ${s.conf}"><i style="width:${s.p_est * 100}%"></i></span><span class="meta">${confDots(s.conf)}<span>entra a ≥ <b>${fmt(s.min_odd_est)}</b></span></span></div>
     <div class="field"><label>Casa</label><div class="seg" id="book">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === defBook(selId)}">${b}</button>`).join('')}</div></div>
-    <div class="field"><label for="odd">Odd a que apostaste</label><input id="odd" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="ex. ${fmt(s.min_odd_est)}"${o0 ? ` value="${o0}"` : ''}></div>
-    <div class="field"><label for="stk">Valor apostado (€)</label><input id="stk" type="number" inputmode="decimal" step="0.5" min="0.5" value="${st}"></div>
+    <div class="field"><label for="odd">Odd a que apostaste</label><input id="odd" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="ex. ${fmt(s.min_odd_est)}"${o0 ? ` value="${o0}"` : ''}></div>
+    <div class="field"><label for="stk">Valor apostado (€)</label><input id="stk" type="text" inputmode="decimal" step="0.5" min="0.5" value="${st}"></div>
     <div class="preview" id="pv">Escreve a odd para ver o ganho potencial.</div>
     <button class="btn primary" id="save" style="width:100%">Guardar aposta simples</button>
     <button class="btn ghost" id="toSlip" style="width:100%;margin-top:8px">+ Juntar a um boletim (várias seleções)</button>
@@ -1451,6 +1469,7 @@ function renderBoletins() {
   const hit = won.length + lost.length ? won.length / (won.length + lost.length) : null;
   const multi = done.filter(b => b.sel === 'multi'), multiHit = multi.length ? multi.filter(b => WON(b.result)).length / multi.length : null;
   const atRisk = open.reduce((s, b) => s + b.stake, 0), potential = open.reduce((s, b) => s + b.stake * b.odd, 0);
+  if (bfilter === 'aberto' && !open.length && all.length && !store.get('bfilter_user')) bfilter = 'todos';  // sem nada em aberto, abre no histórico
   const show = { aberto: open, ganho: won, perdido: lost, todos: all }[bfilter];
   const empty = { aberto: 'Sem boletins em aberto.', ganho: 'Ainda sem boletins ganhos.', perdido: 'Sem boletins perdidos.', todos: 'Ainda não registaste nenhum boletim.' }[bfilter];
   $('#boletins').innerHTML = `<div class="hero"><p class="eyebrow">Os meus boletins</p>
@@ -1460,7 +1479,7 @@ function renderBoletins() {
       <button class="btn ghost" data-newslip>+ Criar boletim</button>
     </div>
     <div class="kpis">
-      <div class="kpi"><span>Taxa de acerto</span><b>${hit != null ? pc(hit) : '–'}</b><small>${won.length} ganhas · ${lost.length} perdidas${multi.length ? ` · múltiplas ${pc(multiHit)}` : ''}</small></div>
+      <div class="kpi"><span>Taxa de acerto</span><b>${hit != null ? pc(hit) : '–'}</b><small>${won.length} ${won.length === 1 ? 'ganha' : 'ganhas'} · ${lost.length} ${lost.length === 1 ? 'perdida' : 'perdidas'}${multi.length ? ` · múltiplas ${pc(multiHit)}` : ''}</small></div>
       <div class="kpi"><span>Lucro</span><b class="${profit > 0 ? 'pos' : profit < 0 ? 'neg' : ''}">${signed(profit)}</b><small>investido ${eur(staked)} · ROI ${staked ? (profit / staked > 0 ? '+' : '') + fmt(profit / staked * 100, 1) + '%' : '–'}</small></div>
       <div class="kpi"><span>Em aberto</span><b>${open.length}</b><small>${eur(atRisk)} em jogo · recebes até ${eur(potential)}</small></div>
       <div class="kpi"><span>Odd média ganha</span><b>${won.length ? fmt(won.reduce((s, b) => s + b.odd, 0) / won.length) : '–'}</b><small>${won.length ? `lucro médio por aposta ganha ${eur(won.reduce((s, b) => s + b.profit, 0) / won.length)}` : 'aparece com a primeira ganha'}</small></div>
@@ -1469,7 +1488,7 @@ function renderBoletins() {
       .map(([k, l, n]) => `<button data-bf="${k}" aria-pressed="${k === bfilter}" style="white-space:nowrap;font-size:13px;padding:8px 4px">${l} <span style="opacity:.6">${n}</span></button>`).join('')}</div>
     <div style="margin-top:8px">${show.length ? show.map(betRow).join('') : `<div class="empty" style="padding:28px">${empty}</div>`}</div>`;
   $('#photo').onchange = e => importPhotos([...e.target.files]);
-  $('#bfilter').onclick = e => { const k = e.target.closest('[data-bf]'); if (k) { bfilter = k.dataset.bf; store.set('bfilter', bfilter); renderBoletins(); } };
+  $('#bfilter').onclick = e => { const k = e.target.closest('[data-bf]'); if (k) { bfilter = k.dataset.bf; store.set('bfilter', bfilter); store.set('bfilter_user', '1'); renderBoletins(); } };
   motion($('#boletins'));
 }
 function periodStart(now) {
@@ -1479,7 +1498,7 @@ function periodStart(now) {
   return s;
 }
 let dtab = ['resumo', 'equipas', 'mercados'].includes(store.get('dtab')) ? store.get('dtab') : 'resumo', eqLeague = 'Todas', eqSort = 'melhor';
-document.addEventListener('click', e => { const b = e.target.closest('[data-dtab]'); if (b) { dtab = b.dataset.dtab; store.set('dtab', dtab); bets ? renderDesempenho() : loadBets(); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-dtab]'); if (b) { dtab = b.dataset.dtab; store.set('dtab', dtab); bets ? renderDesempenho() : loadBets(); toTabs('#desempenho .hero'); } });
 /* instalar como app (PWA): no Android o Chrome oferece "Instalar app"; aqui fica o botão e as instruções */
 let installEvt = null;
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -1744,7 +1763,7 @@ function betRow(b) {
     </div>
     <div class="t-legs">${[...legs].sort((x, y) => x.kickoff.localeCompare(y.kickoff)).map(l => { const L = lv(l), [ic, cls] = L ? [L.ic, L.cls] : legState(l);
       return `<div class="t-leg"><span class="ic ${cls}" title="${esc(L ? L.note : l.result || '')}">${ic}</span>
-        <span><b>${esc(l.label)}</b><small>${esc(l.home)} – ${esc(l.away)} · ${when(l.kickoff)}${L ? ` · <span class="lvnote ${L.cls}">${esc(L.note)}</span>` : ''}</small></span><span class="o">${oddf(l.odd)}</span></div>`; }).join('')}</div>
+        <span><b>${esc(l.label)}</b><small>${esc(T(l.home))} – ${esc(T(l.away))} · ${when(l.kickoff)}${L ? ` · <span class="lvnote ${L.cls}">${esc(L.note)}</span>` : ''}</small></span><span class="o">${oddf(l.odd)}</span></div>`; }).join('')}</div>
     <div class="t-foot"><span>${b.p_fair ? `Probabilidade estimada de acertar tudo: <b>${pc(b.p_fair)}</b>` : 'Sem estimativa minha para alguma seleção'}${b.clv != null ? ` · CLV ${b.clv > 0 ? '+' : ''}${fmt(b.clv * 100, 1)}%` : ''}</span>
       <span><button class="mini" data-res="${b.id}">${open ? 'marcar resultado' : 'corrigir'}</button><button class="mini" data-del="${b.id}">apagar</button></span></div>
   </article>`;
@@ -1852,14 +1871,14 @@ function slipSheet() {
   openSheet(`<div class="grab"></div><p class="eyebrow">${imp ? 'Lido da foto: confirma antes de guardar' : 'Boletim em construção · ainda não guardado'}</p><h2>${slip.length} ${slip.length === 1 ? 'seleção' : 'seleções'}</h2>
     <p class="sub">${imp ? `Verifica jogos, mercados e odds${imp.stake ? ' e o valor' : '. Não encontrei o valor apostado na foto: confirma-o em baixo'}.` : 'Escreve a odd que a tua casa dá a cada seleção. A odd total calcula-se sozinha; corrige-a se a casa der outra.'}</p>
     ${imp && imp.falhas.length ? `<div class="note warn">${imp.falhas.map(esc).join('<br>')}</div>` : ''}
-    ${slip.map((l, i) => `<div class="legedit"><div><b>${esc(l.label)}</b><small>${esc(l.home)} – ${esc(l.away)} · ${hm(l.kickoff)}${l.p ? ` · ${pc(l.p)} · mín. ${fmt(l.min_odd)}` : ''}</small></div>
-      <input data-i="${i}" type="number" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${esc(l.odd)}" aria-label="Odd de ${esc(l.label)}">
+    ${slip.map((l, i) => `<div class="legedit"><div><b>${esc(l.label)}</b><small>${esc(T(l.home))} – ${esc(T(l.away))} · ${hm(l.kickoff)}${l.p ? ` · ${pc(l.p)} · mín. ${fmt(l.min_odd)}` : ''}</small></div>
+      <input data-i="${i}" type="text" inputmode="decimal" step="0.01" min="1.01" placeholder="odd" value="${esc(l.odd)}" aria-label="Odd de ${esc(l.label)}">
       <button class="x" data-rm="${i}" aria-label="Tirar do boletim">×</button></div>`).join('')}
 
     ${sameGame ? '<p class="warn">Tens duas seleções do mesmo jogo: estão ligadas entre si e muitas casas não as aceitam juntas.</p>' : ''}
-    <div class="field"><label for="tot">Odd total</label><input id="tot" type="number" inputmode="decimal" step="0.01" min="1.01"></div>
+    <div class="field"><label for="tot">Odd total</label><input id="tot" type="text" inputmode="decimal" step="0.01" min="1.01"></div>
     <div class="field"><label>Casa</label><div class="seg" id="book">${['Betclic', '22bet'].map(b => `<button aria-pressed="${b === (needs22(slip) ? '22bet' : imp ? imp.book : myBook())}">${b}</button>`).join('')}</div></div>
-    <div class="field"><label for="stk">Valor apostado (€)</label><input id="stk" type="number" inputmode="decimal" step="0.5" min="0.5" value="${imp && imp.stake ? imp.stake.toFixed(2) : (bank() * 0.01).toFixed(2)}"></div>
+    <div class="field"><label for="stk">Valor apostado (€)</label><input id="stk" type="text" inputmode="decimal" step="0.5" min="0.5" value="${imp && imp.stake ? imp.stake.toFixed(2) : (bank() * 0.01).toFixed(2)}"></div>
     <div class="preview" id="pv"></div>
     <button class="btn primary" id="saveSlip" style="width:100%">${slip.length === 1 ? 'Guardar aposta' : 'Guardar boletim'}</button>
     <button class="btn ghost" id="moreSlip" style="width:100%;margin-top:8px">+ Juntar outro jogo</button>
@@ -2126,7 +2145,7 @@ function liveTip(o, g) {
     <p class="risk">A odd ao vivo mexe depressa: confirma-a na 22bet ou na Betclic e não entres abaixo de ${fmt(Math.max(ODD_FLOOR, o.min_odd))}.</p></div></article>`;
 }
 const liveCard = g => { const box = liveBox(g).replace(/<div class="livebox( goal)?">/, m => `${m}<span class="lg">${flag(g.league, 13)} ${esc(LEAGUE_SHORT[g.league] || g.league)} · ${hm(g.kickoff)}</span>`);
-  return data.games.includes(g) ? `<button class="livecard" data-game="${esc(g.id)}" aria-label="${esc(g.home)} – ${esc(g.away)}: ver análise">${box}</button>` : `<div class="livecard">${box}</div>`; };
+  return data.games.includes(g) ? `<button class="livecard" data-game="${esc(g.id)}" aria-label="${esc(T(g.home))} – ${esc(T(g.away))}: ver análise">${box}</button>` : `<div class="livecard">${box}</div>`; };
 function aoVivo() {
   const live = data.games.filter(g => g.live && g.live.estado === 'in'), sug = live.flatMap(g => (g.ao_vivo || []).map(o => liveTip(o, g)));
   if (!live.length) return '';
@@ -2155,7 +2174,7 @@ function pressChart(g) {
   return `<div class="press"><div class="press-h"><span>Pressão</span><b>${esc(who)}</b></div>
     <svg viewBox="0 0 ${n * W} ${2 * H + 1}" preserveAspectRatio="none" role="img" aria-label="Remates e cantos de 5 em 5 minutos. ${esc(who)}.">
       <line x1="0" x2="${n * W}" y1="${H + .5}" y2="${H + .5}" class="pm"/>${b.length > 9 ? `<line x1="${9 * W}" x2="${9 * W}" y1="0" y2="${2 * H + 1}" class="pi"/>` : ''}${bars}</svg>
-    <div class="press-k"><span><i class="ph"></i>${esc(g.home)}</span><span><i class="pa"></i>${esc(g.away)}</span><span>remates e cantos, de 5 em 5 min</span></div></div>`;
+    <div class="press-k"><span><i class="ph"></i>${esc(T(g.home))}</span><span><i class="pa"></i>${esc(T(g.away))}</span><span>remates e cantos, de 5 em 5 min</span></div></div>`;
 }
 function liveBox(g) {
   const l = g.live;
@@ -2170,7 +2189,7 @@ function liveBox(g) {
   };
   const head = l.estado === 'post' ? '<span class="live-badge fim"><i></i>TERMINADO</span>' : `<span class="live-badge" role="status"><i></i>AO VIVO · ${esc(l.detalhe || l.minuto || '')}</span>`;
   return `<div class="livebox${Date.now() - (g._goal || 0) < 15000 ? ' goal' : ''}">${head}
-    <div class="board"><span class="tm">${esc(g.home)}</span><span class="sc">${l.hg} – ${l.ag}</span><span class="tm">${esc(g.away)}</span></div>
+    <div class="board"><span class="tm">${esc(T(g.home))}</span><span class="sc">${l.hg} – ${l.ag}</span><span class="tm">${esc(T(g.away))}</span></div>
     ${pressChart(g)}
     ${stat('Cantos', l.cantos)}${stat('Amarelos', l.amarelos)}${stat('Remates à baliza', l.remates)}${stat('Posse de bola', l.posse, '%')}${l.vermelhos.some(x => x) ? stat('Vermelhos', l.vermelhos) : ''}
     ${probGolo(g)}
@@ -2188,7 +2207,7 @@ function renderAoVivo() {
   const sug = live.flatMap(g => (g.ao_vivo || []).map(o => liveTip(o, g)));
   $('#aovivo').innerHTML = `<h2 class="section-title">Ao vivo</h2>
     ${live.length ? howto('O placar atualiza-se a cada minuto; toca num jogo para ver a análise completa. Ao intervalo leio cada jogo e só sugiro quando o acerto passa 65%; os avisos no telemóvel ligam-se na roda dentada.', `${live.length} ${live.length === 1 ? 'jogo a decorrer' : 'jogos a decorrer'} · como funciona`)
-      : `<p class="lede" style="margin-top:4px">Nenhum jogo a decorrer agora.${next ? ` O próximo é ${esc(next.home)} – ${esc(next.away)}, ${dayLabel(next.kickoff).toLowerCase()} às ${hm(next.kickoff)}.` : ''}</p>
+      : `<p class="lede" style="margin-top:4px">Nenhum jogo a decorrer agora.${next ? ` O próximo é ${esc(T(next.home))} – ${esc(T(next.away))}, ${dayLabel(next.kickoff).toLowerCase()} às ${hm(next.kickoff)}.` : ''}</p>
         <button class="btn ghost" data-view-link="jogos" style="margin-top:16px">Ver os jogos de hoje</button>`}
     ${sug.length ? `<h3 class="section-title" style="font-size:20px">Leituras ao intervalo</h3>${sug.join('')}` : ''}
     ${byComp(live, liveCard)}
@@ -2354,6 +2373,8 @@ async function load(quiet = false) {
   catch (e) { $('#hoje').innerHTML = `<div class="empty"><h3>Não consegui carregar</h3>${esc(e.message)}</div>`; }
   splash(false);  // só existe na primeira vez; depois de removido isto não faz nada
 }
+// campos de odd e valor: o teclado português escreve vírgula; guardo com ponto para as contas
+document.addEventListener('input', e => { const t = e.target; if (t.inputMode === 'decimal' && t.value.includes(',')) t.value = t.value.replace(/,/g, '.'); }, true);
 show(store.get('view', 'hoje'));
 (() => {
   const sh = $('#sheet'); let y0 = null, dy = 0;
