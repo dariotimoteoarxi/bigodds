@@ -162,3 +162,5 @@ details.ativo[open] { padding-bottom: 16px; }
 #entrar { max-width: 420px; padding: 16px; }
 #entrar label { display: block; margin: 16px 0; }
 #entrar input { width: 100%; margin-top: 6px; }
+.canal { display: block; overflow-wrap: anywhere; user-select: all; }
+#progresso button { margin-top: 12px; }

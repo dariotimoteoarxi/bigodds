@@ -1,4 +1,4 @@
-// Crypto Mentor na Cloudflare: o plano de cada pessoa e a análise publicada pelo GitHub, tudo na D1. Não fala com mais ninguém:
+// Crypto Mentor na Cloudflare: o plano de cada pessoa e a análise publicada pelo GitHub, tudo na D1. Só fala com o ntfy.sh, para os avisos:
 // a Binance recusa pedidos da Cloudflare (403), por isso os preços do momento vêm do telemóvel, no cabeçalho x-precos.
 // Modo manual assistido: não existe aqui código que envie ordens, nem chave nenhuma da Binance.
 // Plano grátis: 10 ms de CPU por pedido, por isso a análise pesada corre no GitHub (sync.py).
@@ -12,6 +12,7 @@ export const SCHEMA = [
   `create table if not exists cripto_config(dono text not null, chave text, valor real, primary key(dono, chave))`,
   `create table if not exists cripto_licoes(dono text not null, id text, concluida_em text, primary key(dono, id))`,
   `create table if not exists cripto_analise(chave text primary key, valor text)`,
+  `create table if not exists cripto_avisos(dono text primary key, ativo integer not null default 0, canal text, vistos text)`,
 ];
 
 const TETO_CAPITAL = 100;  // capital inicial máximo definido pelo utilizador; subir exige mudar o código
@@ -213,32 +214,33 @@ async function estadoPlano(env, dono, b, e, vivos) {
   return {
     modo: { id: 'manual' }, modos: MODOS, limites: lim,
     capital: { inicial: lim.capital_inicial, investido: c.investido, disponivel: lim.capital_inicial + c.realizado - c.investido, reserva_minima: lim.capital_inicial - lim.exposicao_max },
-    resultados: { realizado: c.realizado, nao_realizado: r2(aberto), perdas_mes: c.perdas_mes }, posicoes, erro_precos: erros.join(' ') || null,
+    resultados: { realizado: c.realizado, nao_realizado: r2(aberto), perdas_mes: c.perdas_mes }, posicoes, erro_precos: erros.join(' ') || null, sem_preco: sem,
     historico: todas.toReversed().slice(0, 100).map(({ simulacao, dono: _, ...d }) => d), desempenho: desempenho(decs, c.vendas), operacoes_7d: c.operacoes_7d,
     aprendizagem: { total: LICOES.length, concluidas: lidas.n },
   };
 }
 
 export function alertas(p, b, n) {
-  const out = [], poe = (nivel, texto) => out.push({ nivel, texto }), L = p.limites;
-  if (p.erro_precos) poe('alta', p.erro_precos);
-  if (!b || b.velha) poe('alta', 'A análise do mercado está parada há horas. Não decidas com base nela.');
+  // Os que têm chave também vão para o telemóvel (ver avisosNovos).
+  const out = [], poe = (nivel, texto, chave) => out.push({ nivel, texto, chave }), L = p.limites;
+  if (p.erro_precos) poe('alta', p.erro_precos, p.sem_preco.length ? 'semPreco:' + p.sem_preco.join() : undefined);
+  if (!b || b.velha) poe('alta', 'A análise do mercado está parada há horas. Não decidas com base nela.', p.posicoes.length ? 'parada' : undefined);
   for (const x of p.posicoes) {
     const m = b?.mercados.find(y => y.par === x.par), a = m?.analise, nome = x.par.slice(0, -3);
-    if (x.preco_atual && x.stop && x.preco_atual <= x.stop) poe('alta', `${nome}: o preço (${eur(x.preco_atual)}) chegou ao preço a que decidiste sair (${eur(x.stop)}). Revê a posição como planeaste.`);
-    else if (x.preco_atual && x.stop && x.preco_atual <= x.stop * 1.03) poe('media', `${nome}: está a menos de 3 % do preço a que decidiste sair (${eur(x.stop)}).`);
-    if (a?.media50 && a.fecho < a.media50) poe('media', `${nome}: fechou abaixo do preço médio dos últimos 50 dias. Nas regras da app, isto é sinal de saída.`);
+    if (x.preco_atual && x.stop && x.preco_atual <= x.stop) poe('alta', `${nome}: o preço (${eur(x.preco_atual)}) chegou ao preço a que decidiste sair (${eur(x.stop)}). Revê a posição como planeaste.`, 'saida:' + nome);
+    else if (x.preco_atual && x.stop && x.preco_atual <= x.stop * 1.03) poe('media', `${nome}: está a menos de 3 % do preço a que decidiste sair (${eur(x.stop)}).`, 'perto:' + nome);
+    if (a?.media50 && a.fecho < a.media50) poe('media', `${nome}: fechou abaixo do preço médio dos últimos 50 dias. Nas regras da app, isto é sinal de saída.`, 'media50:' + nome);
     if (!x.stop) poe('media', `${nome}: não definiste a que preço sais se correr mal.`);
-    if (m?.delisting || n.itens.some(i => i.tema === 'Delisting na Binance' && i.teus_ativos.includes(nome))) poe('alta', `A Binance anunciou a saída de ${nome}. Revê a posição antes da data indicada.`);
+    if (m?.delisting || n.itens.some(i => i.tema === 'Delisting na Binance' && i.teus_ativos.includes(nome))) poe('alta', `A Binance anunciou a saída de ${nome}. Revê a posição antes da data indicada.`, 'delisting:' + nome);
   }
   if (n.falhas.some(f => f.startsWith('Binance') || f === 'Notícias')) poe('media', 'Não consegui verificar agora que moedas vão sair da Binance.');
-  for (const i of n.itens.filter(i => i.teus_ativos.length && i.grave && i.tema !== 'Delisting na Binance').slice(0, 3)) poe('media', `Notícia sobre ${i.teus_ativos.join(', ')}: ${i.titulo}`);
+  for (const i of n.itens.filter(i => i.teus_ativos.length && i.grave && i.tema !== 'Delisting na Binance').slice(0, 3)) poe('media', `Notícia sobre ${i.teus_ativos.join(', ')}: ${i.titulo}`, 'noticia:' + i.titulo.slice(0, 80));
   if (p.resultados.perdas_mes >= L.perda_max_mensal) poe('alta', 'Chegaste à perda máxima do mês: pausa nas compras até ao próximo mês.');
   if (p.operacoes_7d >= L.max_operacoes_semana) poe('media', 'Atingiste o número de operações da semana. Esperar também é uma decisão.');
   return out.sort((a, c) => (a.nivel !== 'alta') - (c.nivel !== 'alta'));
 }
 
-async function hoje(env, dono, vivos) {
+export async function hoje(env, dono, vivos) {
   const [{ base: b, noticias: n }, e] = await Promise.all([analise(env, 'base', 'noticias'), ler(env, dono)]), { lim, c, decs, agora } = e;
   const L = livros(b, (b?.mercados || []).map(m => m.par), vivos);
   const nov = novidades(n, Object.keys(c.abertas).map(p => p.slice(0, -3))), p = await estadoPlano(env, dono, b, e, vivos);
@@ -264,6 +266,44 @@ async function hoje(env, dono, vivos) {
            operacoes_7d: c.operacoes_7d, criterios: crit, perda_aceite: perda, risco_pct: banca > 0 ? perda / banca : 0, contexto: b?.contexto || {}, atualizado: b?.gerado || null, precos_de: L.de,
            alertas: alertas(p, b, nov), noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
            bloqueios: pausa, primeira_vez: !e.todas.length };
+}
+
+// ---------- avisos no telemóvel (ntfy.sh, como no Bigodds) ----------
+
+// O que enviar agora. Cada aviso vai uma vez; só o preço de saída se repete, de 24 em 24 h, enquanto durar.
+// De noite (22h-8h) só segue o que é urgente; o resto espera pela manhã. h: resposta de hoje(); vistos: {chave: {enviado, ultimo}}.
+export function avisosNovos(h, vistos, agora, hora) {
+  const urgente = a => /^(saida|delisting):/.test(a.chave);
+  const lista = h.alertas.filter(a => a.chave).map(a => ({ ...a, urgente: urgente(a), titulo: urgente(a) ? 'Crypto Mentor: urgente' : 'Crypto Mentor' }));
+  if (h.criterios && !h.bloqueios.length) for (const a of h.criterios.ativos.filter(a => a.estado === 'cumpre' && a.montante))
+    lista.push({ chave: 'regras:' + a.base, titulo: 'Crypto Mentor', texto: `${a.base} passou a cumprir as regras. Não garante ganho: vê na app o risco e quanto pôr, no máximo, antes de decidir.` });
+  const novos = [], depois = Object.fromEntries(Object.entries(vistos).filter(([, v]) => agora - v.ultimo < 3 * DIAS));  // volta a avisar se a situação desaparecer 3 dias
+  for (const a of lista) {
+    const v = depois[a.chave];
+    if (v) v.ultimo = agora;
+    if (v && !(a.chave.startsWith('saida:') && agora - v.enviado >= DIAS)) continue;
+    if (!a.urgente && (hora < 8 || hora >= 22)) continue;
+    novos.push(a);
+  }
+  return { novos, depois };
+}
+export async function enviarAviso(canal, a) {
+  const r = await fetch('https://ntfy.sh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({ topic: canal, title: a.titulo, message: a.texto, priority: a.urgente ? 5 : 3, click: 'https://crypto-mentor.pages.dev/' }) });
+  if (!r.ok) throw new Error('ntfy ' + r.status);
+}
+async function avisos(env, dono, d) {
+  const antes = await env.DB.prepare('select ativo, canal from cripto_avisos where dono=?').bind(dono).first();
+  if (!d) return { ativo: !!antes?.ativo, canal: antes?.canal || null, do_bigodds: !!antes?.canal?.startsWith('bigodds-') };
+  let canal = antes?.canal, erro;
+  if (d.ativo === true && !canal) {
+    const b = await env.KV.get('ntfy:' + dono, 'json');  // quem já recebe os do Bigodds não precisa de configurar nada
+    canal = b?.ativo && b.topic ? b.topic : 'crypto-mentor-' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => 'abcdefghijklmnopqrstuvwxyz234567'[x % 32]).join('');
+  }
+  await env.DB.prepare('insert into cripto_avisos(dono, ativo, canal) values(?,?,?) on conflict(dono) do update set ativo=excluded.ativo, canal=excluded.canal').bind(dono, d.ativo === true ? 1 : 0, canal ?? null).run();
+  if (d.ativo === true) try { await enviarAviso(canal, { titulo: 'Crypto Mentor ligada', texto: 'Teste: a partir de agora recebes aqui os avisos das tuas moedas, com a app fechada.' }); }
+  catch { erro = 'Ficou ligado, mas a mensagem de teste não seguiu. Desliga e volta a ligar daqui a pouco.'; }
+  return { ativo: d.ativo === true, canal: canal ?? null, do_bigodds: !!canal?.startsWith('bigodds-'), erro };
 }
 
 async function simular(env, dono, q, vivos) {
@@ -418,6 +458,7 @@ export async function handle(request, env) {
         return json(200, { atualizado: b.gerado, contexto: b.contexto, mercados: b.mercados.map(({ analise, filtros, ...m }) => m), listagens: (nt?.itens || []).filter(i => i.tema === 'Nova listagem na Binance').slice(0, 8) }); }
       case 'noticias': { const [a, e] = await Promise.all([analise(env, 'noticias'), ler(env, dono)]); return json(200, novidades(a.noticias, Object.keys(e.c.abertas).map(p => p.slice(0, -3)))); }
       case 'oportunidades': return json(200, (await analise(env, 'oportunidades')).oportunidades || mau('Ainda sem análise: a primeira corre dentro de 30 minutos.', 503));
+      case 'avisos': return json(200, await avisos(env, dono));
       case 'simular': return json(200, await simular(env, dono, url.searchParams, vivos));
       case 'periodico': {
         const par = url.searchParams.get('par') || '', m = Number(url.searchParams.get('montante')), s = Number(url.searchParams.get('semanas'));
@@ -440,6 +481,7 @@ export async function handle(request, env) {
     switch (rota) {
       case 'decisoes': return json(200, await registar(env, dono, d));
       case 'decisoes/anular': return json(200, await anular(env, dono, d));
+      case 'avisos': return json(200, await avisos(env, dono, d));
       case 'limites': return json(200, await guardarLimites(env, dono, d));
       case 'licoes':
         if (!LICOES.some(l => l.id === d.id)) mau('Lição desconhecida.');

@@ -11,6 +11,8 @@ Vive ao lado do Bigodds: mesma base de dados (tabelas `cripto_*`) e mesmas conta
 - **Cloudflare Pages** (`core.js`): guarda o plano de cada pessoa na D1 e faz as contas. `/api/saude` diz se está a funcionar.
 - **Telemóvel**: pede os preços do momento ao endereço público da Binance, que recusa pedidos da Cloudflare. Pede sempre
   todas as moedas, para não revelar quais tens. Se falhar, a app usa os da última análise e avisa.
+- **Avisos**: `avisar.mjs` corre em cada execução do `bigodds.yml` (de 5 em 5 min das 10h às 22h UTC, de 30 em 30 no resto) e envia
+  pelo ntfy.sh. Quem já recebe os avisos do Bigodds recebe-os no mesmo canal. De noite só segue o que é urgente.
 - **Publicar**: qualquer alteração em `cripto/` no ramo `main` corre os testes e publica (`cripto.yml`).
 
 | Ficheiro | Papel |
@@ -81,7 +83,7 @@ Só se usa `data-api.binance.vision` (dados públicos Spot), que não aceita ord
 
 - As regras não preveem o preço. Nos testes do passado perderam dinheiro na maioria das moedas, embora quase sempre menos
   do que comprar e guardar.
-- O preço de saída é um aviso dentro da app: não vende por ti nem envia notificações com a app fechada.
+- O preço de saída é um aviso dentro da app: não vende por ti. O aviso no telemóvel pode atrasar 5 a 30 minutos ou falhar: define também a ordem na plataforma.
 - Só moedas cotadas em EUR na Binance. Uma moeda sem preço conta pelo que custou, com aviso.
 - Se a análise parar mais de 12 horas, a app avisa e deixa de dar veredictos.
 - O teste do passado usa 0,4 % de comissão; as outras contas usam a comissão que cada pessoa definir.

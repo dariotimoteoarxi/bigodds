@@ -155,6 +155,7 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
       <li>Experimenta uma compra a fingir, sem gastar nada. <button class="ligacao" data-ir="oportunidades">Simular</button></li>
       <li>Só depois, se quiseres, compra na tua plataforma e regista aqui. <button class="ligacao" data-ir="registar">Registar</button></li></ol></article>`
       : '<p class="acoes"><button class="primario" data-ir="registar">Registar compra ou venda</button></p>'}
+    <p><button class="ligacao" data-ir="plano" data-alvo="#avisos">Avisos no telemóvel</button></p>
     <article class="cartao"><h3>Os teus travões</h3>
       <p>Em cada compra aceitas perder cerca de <strong>${eur(h.perda_aceite)}</strong> se correr mal, ${num(h.risco_pct * 100, 1)} % da tua banca. Numa queda brusca podes perder mais.</p>
       ${medidor('Perdas deste mês', h.perdas_mes, h.limites.perda_max_mensal, eur)}
@@ -253,7 +254,22 @@ function renderSim(s) {
     <button class="secundario usar">Registar com base nesta simulação</button></div>`;
 }
 
+function desenharAvisos(c) {
+  $('#avisos').innerHTML = `<h3>Avisos no telemóvel</h3>
+    <p>${c.ativo ? 'Ligados. Funcionam com a app fechada, mas podem atrasar cerca de 30 minutos ou falhar: põe também a ordem de saída na tua plataforma.' : 'Recebe um aviso quando uma moeda tua chegar ao preço de saída, der sinal de saída ou tiver uma notícia grave, e quando uma moeda passar a cumprir as regras.'}</p>
+    ${c.ativo && c.do_bigodds ? '<p class="muted">Chegam pelo mesmo canal do Bigodds: não precisas de configurar nada.</p>' : ''}
+    ${c.ativo && !c.do_bigodds ? `<ol><li>Instala a app <strong>ntfy</strong> (Play Store ou App Store).</li><li>Na app, toca em <strong>+</strong> e escreve este canal: <strong class="canal">${esc(c.canal)}</strong></li></ol>` : ''}
+    ${c.ativo ? '<p class="muted">O nome do canal é secreto: quem o souber vê os avisos, que referem as tuas moedas e preços de saída, mas nunca quanto tens. Passam pelo serviço ntfy.sh.</p>' : ''}
+    ${c.erro ? `<p class="aviso">${esc(c.erro)}</p>` : ''}
+    <button class="${c.ativo ? 'secundario' : 'primario'}">${c.ativo ? 'Desligar avisos' : 'Ligar avisos'}</button>`;
+  $('#avisos button').onclick = async e => {
+    e.target.disabled = true;
+    try { desenharAvisos(await api('/api/avisos', {ativo: !c.ativo})); } catch (err) { e.target.disabled = false; alert(err.message); }
+  };
+}
+
 const carregarPlano = () => carregar('#kpis', async () => {
+  carregar('#avisos', async () => desenharAvisos(await api('/api/avisos')));
   const p = await api('/api/plano'), L = p.limites, C = p.capital, R = p.resultados, D = p.desempenho;
   $('#kpis').innerHTML = `
     <div class="kpi destaque"><div class="r">Dinheiro por investir</div><div class="v">${eur(C.disponivel)}</div><div class="r">de ${eur(C.inicial)} iniciais. Guarda sempre pelo menos ${eur(C.reserva_minima)}</div></div>
