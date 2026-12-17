@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13223a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Crypto Mentor">
+<title>Crypto Mentor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Crypto Mentor</h1>
+    <p class="muted" id="modo-linha">Modo manual assistido: a app analisa, tu decides e colocas as ordens.</p>
+  </div>
+  <nav aria-label="Principal">
+    <button data-vista="hoje">Hoje</button>
+    <button data-vista="mercado">Mercado</button>
+    <button data-vista="oportunidades"><span class="longo">Oportunidades para analisar</span><span class="curto">Analisar</span></button>
+    <button data-vista="plano"><span class="longo">O meu plano de investimento</span><span class="curto">Plano</span></button>
+    <button data-vista="aprender">Aprender</button>
+  </nav>
+</header>
+
+<section id="entrar" hidden>
+  <form id="form-entrar" class="cartao">
+    <h2>Entrar</h2>
+    <p class="muted">Usa a tua palavra-passe do Bigodds. Só precisas de a escrever uma vez neste aparelho.</p>
+    <label>Palavra-passe <input name="chave" type="password" autocomplete="current-password" required></label>
+    <button class="primario">Entrar</button>
+    <p id="msg-entrar" class="perda" role="status"></p>
+  </form>
+</section>
+
+<main>
+  <section id="hoje" class="vista"><div id="hoje-corpo"></div></section>
+
+  <section id="mercado" class="vista" hidden>
+    <h2 class="titulo-vista">Mercado</h2>
+    <div id="mercado-corpo"></div>
+    <div class="linha-titulo"><h2>Notícias</h2>
+      <label class="filtro">Mostrar <select id="filtro-noticias"><option value="alta">Importantes</option><option value="todas">Todas</option></select></label></div>
+    <div id="noticias"></div>
+    <div class="linha-titulo"><h2>Mercados em euros</h2>
+      <label class="filtro">Mostrar <select id="filtro-mercados"><option value="liquidos">Com liquidez</option><option value="novos">Novos</option><option value="todos">Todos</option></select></label></div>
+    <div id="mercados"></div>
+  </section>
+
+  <section id="oportunidades" class="vista" hidden>
+    <h2 class="titulo-vista">Oportunidades para analisar</h2>
+    <p class="muted">O que está diferente do habitual em cada ativo, com riscos, dados e simulação. Um sinal não é uma recomendação de compra.</p>
+    <div id="lista-oport"></div>
+  </section>
+
+  <section id="plano" class="vista" hidden>
+    <h2 class="titulo-vista">O meu plano de investimento</h2>
+    <div class="acoes"><button class="primario" data-ir="registar">Registar operação</button></div>
+    <div class="kpis" id="kpis"></div>
+    <h2>O que tens</h2>
+    <div id="posicoes"></div>
+    <div class="grelha3">
+      <article class="cartao" id="limites"></article>
+      <article class="cartao" id="desempenho"></article>
+      <article class="cartao" id="progresso"></article>
+      <article class="cartao" id="modos"></article>
+    </div>
+    <h2>Histórico de decisões</h2>
+    <div id="historico"></div>
+    <p class="acoes"><button class="secundario" data-ficheiro="irs.csv">Exportar vendas para o IRS</button> <button class="secundario" data-ficheiro="diario.csv">Exportar diário</button></p>
+  </section>
+
+  <section id="registar" class="vista" hidden>
+    <h2>Registar decisão</h2>
+    <p class="muted">Copia da tua plataforma os valores reais da operação. Regista também quando decides não operar.</p>
+    <form id="form-decisao" class="cartao formulario" novalidate>
+      <label>O que fizeste
+        <select name="tipo"><option value="compra">Comprei</option><option value="venda">Vendi</option><option value="nao_operar">Decidi não operar</option></select></label>
+      <label>Moeda em euros <input name="par" list="pares" placeholder="BTCEUR" autocomplete="off" autocapitalize="characters" required></label>
+      <datalist id="pares"></datalist>
+      <label>Data e hora <input name="data" type="datetime-local"></label>
+      <label class="op">Quantidade <input name="quantidade" inputmode="decimal" placeholder="0,00023"></label>
+      <label class="op">Preço por unidade (€) <input name="preco" inputmode="decimal"></label>
+      <label class="op">Comissão (€) <input name="comissao_eur" inputmode="decimal" placeholder="0,04"></label>
+      <label class="op so-compra">Vendo se descer até (€) <input name="stop" inputmode="decimal"></label>
+      <label class="largo">Porquê <textarea name="justificacao" rows="3" required placeholder="Porque decidiste isto? O que te faria mudar de ideias?"></textarea></label>
+      <p class="muted largo" id="sim-anexada"></p>
+      <div class="largo acoes"><button type="submit" class="primario">Guardar registo</button> <button type="button" class="secundario" data-ir="plano">Voltar ao plano</button></div>
+      <p class="largo" id="msg-decisao" role="status"></p>
+    </form>
+  </section>
+
+  <section id="aprender" class="vista" hidden>
+    <h2 class="titulo-vista">Aprender</h2>
+    <div id="licoes"></div>
+    <h2>Dinheiro e impostos</h2>
+    <article class="cartao texto" id="dinheiro">
+      <h3>Levantar dinheiro para a conta</h3>
+      <ol>
+        <li>Vende a cripto por euros na tua plataforma. <strong>É nesta venda que pode nascer imposto</strong>, mesmo que o dinheiro fique lá.</li>
+        <li>Escolhe Levantar, euros, transferência bancária (SEPA), para uma conta em teu nome.</li>
+        <li>Vê a comissão e o mínimo antes de confirmar. Mudam de plataforma para plataforma.</li>
+        <li>Faz primeiro um levantamento pequeno. Guarda os comprovativos: o banco pode perguntar a origem do dinheiro.</li>
+      </ol>
+      <h3>Binance e União Europeia</h3>
+      <p>Segundo várias fontes de 2026, a Binance não obteve a licença europeia (MiCA) e, desde 1 de julho de 2026, residentes na UE não podem depositar nem comprar; os levantamentos continuam abertos. Não foi possível confirmar num comunicado da própria Binance. Se tens lá dinheiro, confirma já na tua conta os prazos e custos. Para comprar, usa uma plataforma que conste do registo da <a href="https://www.cmvm.pt" target="_blank" rel="noopener">CMVM</a> ou da <a href="https://www.esma.europa.eu" target="_blank" rel="noopener">ESMA</a>.</p>
+      <h3>Impostos em Portugal, em curto</h3>
+      <table>
+        <tr><th>Situação</th><th>Imposto</th></tr>
+        <tr><td>Vender por euros com menos de 365 dias</td><td>28 % sobre o ganho líquido do ano</td></tr>
+        <tr><td>Vender por euros com 365 dias ou mais</td><td>Excluído, com exceções (por exemplo, contraparte em país sem acordo fiscal)</td></tr>
+        <tr><td>Trocar cripto por cripto</td><td>Não há imposto na troca; o custo original passa para a nova moeda</td></tr>
+        <tr><td>Levantar euros já vendidos</td><td>O levantamento em si não é uma venda</td></tr>
+      </table>
+      <p><strong>A partir de que valor?</strong> Os artigos do Código do IRS consultados não preveem um ganho mínimo isento: conta desde o primeiro euro. As perdas do mesmo ano descontam nos ganhos. Só passam para os 5 anos seguintes se optares pelo englobamento.</p>
+      <p><strong>Como pagar menos, dentro da lei:</strong> manter 365 dias ou mais quando isso fizer sentido para o risco; somar as perdas do ano; comparar os 28 % com o englobamento se os teus rendimentos forem baixos. Não escolhas uma perda grande só para evitar um imposto pequeno.</p>
+      <p class="muted">Fonte: Código do IRS, artigos 10.º, 43.º, 55.º e 72.º, consultados a 17/12/2026 no <a href="https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/cirs_rep/Pages/irs10.aspx" target="_blank" rel="noopener">Portal das Finanças</a>. Anexos e prazos de entrega não foram confirmados em fonte oficial: confirma com um contabilista.</p>
+      <h3>Quanto pagaria?</h3>
+      <form id="form-imposto" class="formulario">
+        <label>Ganho na venda (€) <input name="ganho" inputmode="decimal" value="50"></label>
+        <label>Perdas do mesmo ano (€) <input name="perdas" inputmode="decimal" value="0"></label>
+        <label>Dias entre compra e venda <input name="dias" inputmode="numeric" value="90"></label>
+      </form>
+      <p id="res-imposto" role="status"></p>
+    </article>
+    <article class="cartao" id="periodico">
+      <h3>E se tivesse investido um pouco todas as semanas?</h3>
+      <p class="muted">Compara, com preços reais do passado, comprar aos poucos e comprar tudo no início.</p>
+      <form id="form-periodico" class="simular">
+        <label>Ativo <select name="par"><option value="BTCEUR">Bitcoin</option><option value="ETHEUR">Ethereum</option><option value="SOLEUR">Solana</option><option value="XRPEUR">XRP</option></select></label>
+        <label>Por semana (€) <input name="montante" inputmode="decimal" value="5"></label>
+        <label>Semanas <select name="semanas"><option>12</option><option>26</option><option selected>52</option><option>104</option></select></label>
+        <button class="secundario">Calcular</button>
+      </form>
+      <div id="res-periodico"></div>
+    </article>
+  </section>
+</main>
+<footer class="muted">Ferramenta educativa. Não é aconselhamento financeiro nem fiscal. Podes perder todo o dinheiro investido em cripto. Preços: API pública da Binance. <button class="ligacao" id="sair">Sair desta conta</button></footer>
+<script src="app.js"></script>
+</body>
+</html>

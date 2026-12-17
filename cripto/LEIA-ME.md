@@ -1,0 +1,85 @@
+# Crypto Mentor
+
+App de apoio a investir em cripto com pouco dinheiro (até 100 €). Analisa, simula e regista. **Nunca compra nem vende.**
+Vive ao lado do Bigodds: mesma base de dados (tabelas `cripto_*`), mesma KV (chaves `cripto:*`) e mesmas contas
+(`BIGODDS_UTILIZADORES`), mas com endereço próprio, para se instalarem as duas no telemóvel. Não precisa de nenhum PC ligado.
+
+## Como corre
+
+- **GitHub Actions** (`bigodds.yml`, análise completa, de 30 em 30 min): `sync.py` analisa o mercado e publica na KV.
+- **Cloudflare Pages** (`core.js`): guarda o plano de cada pessoa na D1, faz as contas e vai buscar os preços do momento.
+- **Publicar**: qualquer alteração em `cripto/` no ramo `main` corre os testes e publica (`cripto.yml`).
+
+| Ficheiro | Papel |
+|---|---|
+| `core.js` | Limites, registos, posições (FIFO, como no IRS), risco, simulação, avisos e exportações |
+| `criterios.py` | As 4 regras do ecrã Hoje e o teste delas no passado |
+| `analise.py`, `mercado.py`, `noticias.py` | Sinais, moedas em EUR com avisos, notícias e saídas anunciadas pela Binance |
+| `binance_publico.py`, `externo.py` | Só leitura, só os endereços da lista |
+| `web/` | Interface |
+
+## Testar no PC
+
+```
+node cripto/test-core.mjs
+cd cripto && python3 -m unittest test_analise
+python3 cripto/sync.py --ficheiro && node cripto/ensaio.mjs    # app completa em http://localhost:8913, nada fica guardado
+```
+
+## Estado dos modos
+
+| Modo | Estado |
+|---|---|
+| Manual assistido | **Implementado e único ativo.** Não envia ordens. |
+| Semiautomático | Previsto. Não existe nem pode ser ativado. |
+| Automático | Previsto. Não existe nem pode ser ativado; ficará desativado por defeito. |
+
+## Como os modos futuros encaixam sem mexer no que existe
+
+O fluxo é sempre o mesmo e cada modo só substitui quem decide o último passo:
+
+```
+dados públicos → análise → simulação (= proposta) → verificarLimites() → [execução] → registo
+```
+
+- **A simulação já é a proposta.** `simular()` devolve os campos que o modo semiautomático exige:
+  par, tipo, quantidade, preço estimado, custos (comissões e spread), exposição total, risco
+  (stop, cenários, alertas), justificação e condições de invalidação.
+- **Os limites já são a barreira.** `verificarLimites()` é a verificação que qualquer execução
+  terá de passar *no momento do envio*: máximo por operação, exposição máxima, capital disponível,
+  perda mensal e número de operações por semana. O teto de 100 € é uma constante no código.
+- **A execução não existe.** Não há código que envie ordens. Quando existir, terá um só ponto de entrada e só
+  aceitará ordens Spot.
+
+### Semiautomático: o que falta construir
+
+1. Escolher uma plataforma autorizada na UE (a Binance terá deixado de aceitar compras de residentes). Chave API só com permissão Spot, **sem levantamentos**, com restrição de IP, guardada
+   fora do código, num módulo separado do público.
+2. Confirmação individual: cada proposta recebe um código de uso único ligado ao *hash* do seu
+   conteúdo, que expira em poucos minutos. Mudar qualquer campo invalida o código. Não existe
+   confirmação em lote nem «confirmar as próximas».
+3. Antes de enviar: obter de novo o preço, repetir `verificarLimites()` e recusar se o preço se
+   tiver afastado da proposta.
+4. Identificador único de ordem derivado da proposta, para que um reenvio não duplique a ordem.
+
+### Automático: o que tem de existir antes de ser disponibilizado
+
+Estratégias documentadas, backtesting com custos reais e testes em ambiente simulado antes de dinheiro real; limites de
+exposição, de perda e de número diário de operações; monitorização de falhas; proteção contra ordens a dobrar; registo
+completo; paragem de emergência verificada antes de cada ordem; desativação imediata; autorização expressa registada.
+Mesmo implementado, o modo começa desativado.
+
+### Proibido em todas as fases atuais
+
+Margem, futuros, alavancagem e tokens alavancados (`…UP`, `…DOWN`, `…BULL`, `…BEAR`).
+Só se usa `data-api.binance.vision` (dados públicos Spot), que não aceita ordens.
+
+## Limitações
+
+- As regras não preveem o preço. Nos testes do passado perderam dinheiro na maioria das moedas, embora quase sempre menos
+  do que comprar e guardar.
+- O preço de saída é um aviso dentro da app: não vende por ti nem envia notificações com a app fechada.
+- Só moedas cotadas em EUR na Binance. Uma moeda sem preço conta pelo que custou, com aviso.
+- Se a análise parar mais de 12 horas, a app avisa e deixa de dar veredictos.
+- O teste do passado usa 0,4 % de comissão; as outras contas usam a comissão que cada pessoa definir.
+- Os impostos são uma estimativa com a regra geral; anexos e prazos não foram confirmados em fonte oficial.

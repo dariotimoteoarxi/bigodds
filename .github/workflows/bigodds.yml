@@ -54,6 +54,11 @@ jobs:
           fi
           if [ -n "$MODO" ]; then m="$MODO"; else m=completo; fi
           python3 cloud/sync.py "$m"
+      - name: Crypto Mentor (na análise completa; se falhar, não trava o Bigodds)
+        if: ${{ !cancelled() && inputs.modo != 'aovivo' && github.event.schedule != '17 4 1 * *' }}
+        continue-on-error: true
+        timeout-minutes: 4
+        run: python3 cripto/sync.py
       - name: Marcar a próxima execução
         if: ${{ !cancelled() && github.event.schedule != '17 4 1 * *' }}
         env:

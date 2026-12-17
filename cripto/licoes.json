@@ -1,0 +1,47 @@
+[
+  {
+    "id": "pares",
+    "titulo": "O que estás a comprar e a que preço",
+    "texto": "Um par como BTC/EUR diz o que compras (BTC) e com que pagas (EUR). O livro de ordens tem o preço a que alguém compra (bid) e o preço a que alguém vende (ask). Quando compras a mercado pagas o ask; quando vendes a mercado recebes o bid. A diferença é o spread e é um custo teu."
+  },
+  {
+    "id": "ordens",
+    "titulo": "Comprar já ou escolher o preço",
+    "texto": "A ordem de mercado executa logo ao melhor preço disponível. A ordem limite só executa ao preço que escolheste ou melhor, e pode nunca executar. Para montantes pequenos, a ordem limite evita pagar o spread e dá-te tempo para pensar."
+  },
+  {
+    "id": "custos",
+    "titulo": "Quanto custa mesmo comprar e vender",
+    "texto": "Cada plataforma cobra uma comissão na compra e outra na venda, e o spread é um custo extra. Com 0,4 % por operação, comprar e vender 20 € custa cerca de 0,16 €. Há plataformas simples que cobram mais de 1 %. Vê a comissão da tua e escreve-a nos limites do plano."
+  },
+  {
+    "id": "tamanho",
+    "titulo": "Quanto pôr em cada compra",
+    "texto": "Decide primeiro quanto aceitas perder numa operação (ex.: 2 € de 100 €) e só depois quanto investes. Se o ativo costuma cair 10 % numa semana má, investir 20 € arrisca cerca de 2 €. Não tens de investir todo o capital: a reserva também é uma decisão."
+  },
+  {
+    "id": "invalidacao",
+    "titulo": "Decidir quando sair antes de entrar",
+    "texto": "Antes de comprar, escreve o que te faria admitir que estavas errado: um preço, uma quebra de tendência, uma notícia. Se acontecer, a razão da compra deixou de existir. Sair com uma perda pequena e planeada é parte do processo, não um fracasso."
+  },
+  {
+    "id": "volatilidade",
+    "titulo": "Porque o preço sobe e desce tanto",
+    "texto": "A volatilidade mede o tamanho das oscilações habituais. Os cenários da simulação usam-na para mostrar um intervalo provável, não uma previsão. O cenário adverso e o pior histórico existem para veres se aguentas a perda com tranquilidade."
+  },
+  {
+    "id": "ritmo",
+    "titulo": "Porque não comprar todos os dias",
+    "texto": "Procurar um lucro fixo diário leva a operar sem razão, a pagar mais custos e a decidir com emoção. Registar também as vezes em que decides não operar ensina tanto como as operações."
+  },
+  {
+    "id": "seguranca",
+    "titulo": "Proteger a conta e evitar burlas",
+    "texto": "Ativa a autenticação de dois fatores e usa uma palavra-passe única. Ninguém sério promete lucros garantidos, pede acesso à tua conta ou cobra para desbloquear um levantamento. Desconfia de histórias de 200 € que viraram milhões: mostram quem ganhou, nunca quantos perderam. O Crypto Mentor não precisa de nenhuma chave tua."
+  },
+  {
+    "id": "fiscalidade",
+    "titulo": "Impostos em Portugal, em curto",
+    "texto": "Vender por euros com menos de 365 dias paga 28 % sobre o ganho líquido do ano. Com 365 dias ou mais, a regra geral é não pagar. Trocar cripto por cripto não paga na altura. Guarda datas, preços e comissões: o plano exporta tudo. Confirma o teu caso com um contabilista."
+  }
+]

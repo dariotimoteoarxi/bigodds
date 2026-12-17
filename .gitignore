@@ -19,3 +19,6 @@ node_modules/
 *.docx
 *.txt
 .~lock.*
+
+# Crypto Mentor: ensaio no PC
+cripto/ensaio.json

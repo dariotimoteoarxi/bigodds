@@ -1,0 +1,121 @@
+// node cripto/test-core.mjs  (sem rede)
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as C from './core.js';
+import { falsa } from './falsa-cloudflare.mjs';
+
+const agora = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Lisbon' }).replace(' ', 'T');
+const diasAntes = n => new Date(Date.parse(agora + 'Z') - n * 864e5).toISOString().slice(0, 16);
+const LIM = { capital_inicial: 100, max_por_operacao: 20, exposicao_max: 60, perda_max_por_operacao: 2, perda_max_mensal: 10, max_operacoes_semana: 3, comissao_pct: 0.4 };
+const op = (tipo, quantidade, preco, data, x = {}) => ({ tipo, par: 'BTCEUR', quantidade, preco, data, comissao_eur: 0, stop: null, ...x });
+const perto = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} ≠ ${b}`);
+
+// FIFO, comissões, dias e IRS
+let f = C.fifo([op('compra', 1, 10, '2024-01-01T10:00:00', { comissao_eur: 1 }), op('compra', 1, 20, '2025-01-01T10:00:00'), op('venda', 1.5, 30, '2025-06-01T10:00:00', { comissao_eur: 3 })]);
+perto(f.vendas[0].resultado, 45 - 3 - 11 - 10); perto(f.lotes.BTCEUR[0].quantidade, 0.5);
+assert.deepEqual(f.vendas[0].partes.map(p => p.dias), [517, 151]);
+assert.throws(() => C.fifo([op('compra', 1, 10, '2025-01-01'), op('venda', 1.1, 10, '2025-01-02')]), /sem os ter comprado/);
+const irs = C.csvIrs([op('compra', 1, 10, '2024-01-01T10:00:00'), op('venda', 1, 30, '2025-01-01T10:00:00')]);
+assert.ok(irs.startsWith('﻿') && irs.includes('20,00;366;Excluído'));
+assert.equal(C.csvIrs([op('compra', 1, 10, '2024-01-01'), op('venda', 1, 30, '2024-12-30')]).includes('Tributável'), true);  // 364 dias
+
+// Montante pelo risco: saindo no preço definido, com comissões, perde-se a perda aceite
+const c0 = C.carteira([], agora), m = C.montantePorRisco(LIM, c0, 0.2), t = 0.004;
+assert.ok(m <= 20 && m * (1 - (1 - t) * 0.8 * (1 - t)) <= 2.01, String(m));
+assert.equal(C.montantePorRisco(LIM, c0, 0.9), 0);  // menos do que a compra mínima
+assert.equal(C.perdaAceite(LIM, { realizado: -50 }), 1); assert.equal(C.perdaAceite(LIM, { realizado: 50 }), 2);
+assert.equal(C.arredondarAbaixo(0.0078999, '0.00010000'), 0.0078); assert.equal(C.arredondarAbaixo(0.3, '0.1'), 0.3); assert.equal(C.arredondarAbaixo(3517.9, '1.00'), 3517);
+assert.ok(!C.eur(0.0000031).startsWith('0,0000 '));
+
+// Limites
+const cheia = C.carteira([1, 2, 3].map(i => op('compra', 1, 19, diasAntes(i))), agora);
+assert.equal(C.verificarLimites(LIM, cheia, 25).length, 3);  // máximo por compra, total investido, operações da semana
+const perda = C.carteira([op('compra', 1, 20, agora), op('venda', 1, 9, agora)], agora);
+assert.ok(C.verificarLimites(LIM, perda, 0).some(x => x.includes('Pausa')));
+
+// Banca: mercado fechado mantém o preço de compra; com preços usa-os
+assert.deepEqual(C.evolucao(LIM, [op('compra', 1, 10, '2026-01-01T10:00:00')], {}, '2026-01-03').map(x => x.valor), [100, 99.96, 99.96, 99.96]);
+assert.equal(C.evolucao(LIM, [op('compra', 1, 10, '2026-01-01T10:00:00')], { BTCEUR: { '2026-01-03': 15 } }, '2026-01-03').at(-1).valor, 104.94);
+const p = C.periodico(Array(29).fill(10), 5, 4, 0); assert.equal(p.periodico.resultado, 0); assert.equal(p.investido, 20);
+
+// --- pela API, com a Binance simulada ---
+const analise = { estado: 'esperar', motivos: [], queda: 0.2, media50: 9, fecho: 10, pior7: -0.3, regras: [{ texto: 'O mercado em geral está a subir', ok: false }], passado: null };
+const moeda = (base, x = {}) => ({ par: base + 'EUR', base, preco: 10, var24h: 0, avisos: [], delisting: false, filtros: { step: '0.00100000', tick: '0.01', min_qtd: '0.001', min_total: '5' }, analise, ...x });
+const BASE = { gerado: new Date().toISOString(), mercados: [moeda('BTC'), moeda('LUNA'), moeda('ADA', { delisting: true }), moeda('SOL', { analise: { ...analise, estado: 'cumpre', regras: [] } })], mercado_a_subir: false, comissao_teste: 0.4, contexto: {} };
+const NOT = { itens: [{ titulo: '=x', ativos: ['BTC'], pares: [], importancia: 'media', tema: 'Mercado', data: null }], falhas: [], nota: '' };
+let env = falsa({ 'cripto:base': BASE, 'cripto:noticias': NOT }), binanceOk = true, pedidos = [];
+const livro = { BTCEUR: [8, 8.1], LUNAEUR: [0, 0], ADAEUR: [1, 1], SOLEUR: [10, 10] };
+globalThis.fetch = async u => {
+  u = new URL(u); pedidos.push(u);
+  if (!binanceOk) throw new Error('em baixo');
+  if (u.pathname.endsWith('klines')) return Response.json(Array.from({ length: Number(u.searchParams.get('limit')) }, (_, i, n = Number(u.searchParams.get('limit'))) => [Date.now() - (n - 1 - i) * 864e5, 0, 0, 0, '10']));
+  return Response.json(JSON.parse(u.searchParams.get('symbols')).map(s => ({ symbol: s, bidPrice: String(livro[s][0]), askPrice: String(livro[s][1]) })));
+};
+const call = async (rota, corpo, chave = 'segredo-de-teste', x = {}) => {
+  const r = await C.handle(new Request('https://x/api/' + rota, { method: corpo === undefined ? 'GET' : 'POST', headers: { ...(chave !== null ? { 'x-chave': encodeURIComponent(chave) } : {}), 'content-type': 'application/json' },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo), ...x }), env);
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { s: r.status, j };
+};
+const compra = (x = {}) => ({ tipo: 'compra', par: 'BTCEUR', quantidade: '1', preco: '10', comissao_eur: '0,04', stop: '9', justificacao: 'teste', data: diasAntes(5), ...x });
+
+// Acesso
+for (const k of [null, '', 'errada', 'segredo-de-test', 'segredo-de-teste1']) for (const rota of ['hoje', 'plano', 'exportar/irs.csv']) if (k === null || rota === 'hoje') assert.equal((await call(rota, undefined, k)).s, 401);
+assert.equal((await call('decisoes', compra(), 'errada')).s, 401);
+assert.equal((await call('plano', undefined, 'maçã:2')).s, 200);  // acentos e «:» na palavra-passe
+
+// Entradas recusadas
+for (const x of [{ preco: '42.406' }, { preco: '42.406,50' }, { quantidade: '-1' }, { quantidade: 'abc' }, { quantidade: '' }, { stop: '11' }, { comissao_eur: '5' }, { justificacao: ' ' }, { par: 'BTCUPEUR' }, { par: 'BTCUSDT' },
+  { par: "x' or 1=1--" }, { tipo: 'margem' }, { data: diasAntes(-2) }, { data: '2026-02-31T10:00' }, { data: 'x' }, { quantidade: true }]) assert.equal((await call('decisoes', compra(x))).s, 400, JSON.stringify(x));
+for (const corpo of [[], 'x', null, 3]) assert.equal((await call('decisoes', corpo)).s, 400);
+assert.equal((await call('decisoes', { x: 'a'.repeat(40000) })).s, 413);
+for (const x of [{ capital_inicial: 101 }, { perda_max_mensal: null }, { perda_max_mensal: -1 }, { max_por_operacao: '20' }, { max_por_operacao: 70 }, { comissao_pct: 5 }]) assert.equal((await call('limites', x)).s, 400, JSON.stringify(x));
+assert.equal((await call('limites', { ...LIM, modo: 'automatico' })).s, 200);
+assert.equal((await call('plano')).j.modo.id, 'manual');  // não há forma de mudar de modo
+for (const rota of ['ordens', 'order', 'limites/../ordens']) assert.equal((await call(rota, {})).s, 404);
+
+// Compra, posição, avisos: uma moeda sem preço não desliga os avisos das outras
+assert.equal((await call('decisoes', compra())).s, 200);
+assert.match((await call('decisoes', compra())).j.erro, /duas vezes/);
+await call('decisoes', compra({ par: 'LUNAEUR' })); await call('decisoes', compra({ par: 'XMREUR', stop: '' }));
+let h = (await call('hoje')).j, altos = h.alertas.filter(a => a.nivel === 'alta').map(a => a.texto).join('|');
+assert.match(altos, /BTC: o preço .* decidiste sair/); assert.match(altos, /Sem preço atual para LUNA, XMR/);
+assert.ok(h.alertas.some(a => /Notícia sobre BTC/.test(a.texto)) === false);  // só notícias graves viram aviso
+assert.equal(h.noticias.length, 1); assert.equal(h.banca.serie.at(-1).valor, Math.round(h.banca.atual * 100) / 100); assert.equal(h.banca.serie.length, 7);
+const sol = h.criterios.ativos.find(a => a.base === 'SOL'); assert.equal(sol.montante, 0); assert.ok(sol.montante_se_cumprisse > 0); assert.equal(h.bloqueios.length, 1);  // pausa: 3 operações na semana
+assert.ok(h.criterios.ativos[0].base === 'SOL');
+
+// Contas separadas
+assert.equal((await call('plano', undefined, 'maçã:2')).j.posicoes.length, 0);
+const id = (await call('plano')).j.historico.find(d => d.par === 'BTCEUR').id;
+assert.equal((await call('decisoes/anular', { id, motivo: 'x' }, 'maçã:2')).s, 400);
+await call('limites', { ...LIM, max_por_operacao: 10 }, 'maçã:2'); assert.equal((await call('plano')).j.limites.max_por_operacao, 20);
+await call('licoes', { id: 'pares' }, 'maçã:2'); assert.equal((await call('plano')).j.aprendizagem.concluidas, 0); assert.equal((await call('licoes', { id: 'x' })).s, 400);
+
+// Simulação: mesmo preço de saída e veredicto do Hoje
+let s = (await call('simular?par=SOLEUR&montante=9')).j; assert.equal(s.estado, 'cumpre'); perto(s.risco.preco_stop, sol.stop); assert.ok(s.risco.perda_no_stop_eur <= 2); perto(s.quantidade, 0.9);
+assert.equal((await call('simular?par=BTCEUR&montante=10')).j.estado, 'esperar');
+assert.match((await call('simular?par=SOLEUR&montante=20')).j.risco.alertas.join(), /põe no máximo/);
+for (const q of ['par=ADAEUR&montante=10', 'par=LUNAEUR&montante=10', 'par=NADAEUR&montante=10', 'par=SOLEUR&montante=1', 'par=SOLEUR&montante=x', 'par=SOLEUR&montante=10&preco=0.001', 'par=SOLEUR&montante=-5', 'par=SOLEUR&montante=Infinity']) assert.equal((await call('simular?' + q)).s, 400, q);
+assert.equal((await call('periodico?par=BTCEUR&montante=5&semanas=12')).j.investido, 60); assert.equal((await call('periodico?par=BTCEUR&montante=5&semanas=999')).s, 400);
+
+// Vendas em simultâneo: só uma entra
+const rs = await Promise.all(Array.from({ length: 8 }, (_, i) => call('decisoes', compra({ tipo: 'venda', preco: String(11 + i), data: diasAntes(1) }))));
+assert.equal(rs.filter(r => r.s === 200).length, 1); assert.equal((await call('plano')).j.posicoes.some(x => x.par === 'BTCEUR'), false);
+assert.match((await call('decisoes/anular', { id, motivo: 'engano' })).j.erro, /dependem desta compra/);
+const venda = (await call('plano')).j.historico.find(d => d.tipo === 'venda').id;
+assert.equal((await call('decisoes/anular', { id: venda, motivo: '' })).s, 400); assert.equal((await call('decisoes/anular', { id: venda, motivo: 'engano' })).s, 200); assert.equal((await call('decisoes/anular', { id: venda, motivo: 'engano' })).s, 400);
+assert.equal((await call('decisoes/anular', { id, motivo: 'engano' })).s, 200);
+await call('decisoes', { tipo: 'nao_operar', par: 'BTCEUR', justificacao: '=HYPERLINK("x")' });
+const d = (await call('exportar/diario.csv')).j; assert.ok(d.includes(`"'=HYPERLINK(""x"")"`)); assert.ok(d.includes(';sim;engano'));
+
+// Binance em baixo, análise parada e app acabada de publicar: a banca continua visível e há aviso
+binanceOk = false; h = (await call('hoje')).j; assert.match(h.alertas[0].texto + h.alertas[1]?.texto, /não respondeu agora/); binanceOk = true;
+env = falsa({ 'cripto:base': { ...BASE, gerado: '2026-01-01T00:00:00Z' }, 'cripto:noticias': { ...NOT, falhas: ['Binance (anúncios oficiais): HTTPError'] } });
+h = (await call('hoje')).j; assert.equal(h.criterios, null); assert.match(h.alertas[0].texto, /parada/); assert.ok(h.alertas.some(a => /vão sair da Binance/.test(a.texto)));
+assert.equal((await call('simular?par=SOLEUR&montante=9')).j.estado, 'esperar');
+env = falsa(); h = (await call('hoje')).j; assert.equal(h.banca.atual, 100); assert.equal((await call('mercado')).s, 503);
+
+// Só se fala com o endereço de dados públicos, só leitura, sem chaves
+assert.ok(pedidos.every(u => u.origin === 'https://data-api.binance.vision' && !/signature|apiKey|order/.test(u.href)));
+const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.equal((codigo.match(/fetch\(/g) || []).length, 1); assert.ok(!/X-MBX|signature|\/order/.test(codigo));
+console.log('core: tudo certo');
