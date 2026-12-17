@@ -168,7 +168,7 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
     <details class="grupo"><summary>Moedas a evitar (${por('evitar').length})</summary>${por('evitar').map(a => ativoHtml(a, K)).join('')}</details>
     <h2>Notícias que podem mexer com o mercado</h2>${noticiasHtml(h.noticias)}
     <p><button class="secundario" data-ir="mercado">Ver todo o mercado</button></p>
-    <p class="aviso-legal"><strong>Antes de depositares dinheiro:</strong> há informação de que a Binance deixou de aceitar compras de residentes na UE em julho de 2026. <button class="ligacao" data-ir="aprender" data-alvo="#dinheiro">Lê o guia de dinheiro e impostos</button></p>`;
+    <p class="aviso-legal"><strong>Antes de depositares dinheiro:</strong> vê se a tua plataforma tem licença europeia e quanto cobra. <button class="ligacao" data-ir="aprender" data-alvo="#dinheiro">Lê o guia de dinheiro e impostos</button></p>`;
   if (B.serie.length > 1) grafico($('#graf-banca'), [{nome: 'Banca', classe: 'l1', valores: B.serie.map(p => p.valor)}], B.serie.map(p => dia(p.data)), eur);
   el.querySelectorAll('[data-simular]').forEach(b => b.onclick = () => { parPedido = b.dataset.simular; montantePedido = b.dataset.montante; mostrar('oportunidades'); });
 });
