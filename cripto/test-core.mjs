@@ -63,6 +63,10 @@ for (const k of [null, '', 'errada', 'segredo-de-test', 'segredo-de-teste1']) fo
 assert.equal((await call('decisoes', compra(), 'errada')).s, 401);
 assert.equal((await call('plano', undefined, 'maçã:2')).s, 200);  // acentos e «:» na palavra-passe
 
+// Verificação pública: diz se funciona, sem dados de ninguém
+let sd = await call('saude', undefined, null); assert.equal(sd.s, 200); assert.deepEqual(Object.keys(sd.j), ['ok', 'analise', 'precos_ao_vivo']);
+binanceOk = false; assert.equal((await call('saude', undefined, null)).s, 503); binanceOk = true;
+
 // Entradas recusadas
 for (const x of [{ preco: '42.406' }, { preco: '42.406,50' }, { quantidade: '-1' }, { quantidade: 'abc' }, { quantidade: '' }, { stop: '11' }, { comissao_eur: '5' }, { justificacao: ' ' }, { par: 'BTCUPEUR' }, { par: 'BTCUSDT' },
   { par: "x' or 1=1--" }, { tipo: 'margem' }, { data: diasAntes(-2) }, { data: '2026-02-31T10:00' }, { data: 'x' }, { quantidade: true }]) assert.equal((await call('decisoes', compra(x))).s, 400, JSON.stringify(x));

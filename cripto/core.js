@@ -398,6 +398,14 @@ const ficheiro = (nome, t) => new Response(t, { headers: { ...CAB, 'Content-Type
 
 export async function handle(request, env) {
   const url = new URL(request.url), rota = url.pathname.replace(/^\/api\//, ''), chave = decodificar(request.headers.get('x-chave'));
+  if (rota === 'saude') {  // pública e sem dados de ninguém: faz as contas do Hoje para uma conta que não existe
+    try {
+      const h = await hoje(env, ''), parado = h.alertas.some(a => a.nivel === 'alta');
+      const L = await livros({ mercados: [{ par: 'BTCEUR', preco: 0 }] }, ['BTCEUR']);
+      const ok = !!h.criterios && !parado && L.p.BTCEUR.bid > 0;
+      return json(ok ? 200 : 503, { ok, analise: h.atualizado, precos_ao_vivo: L.p.BTCEUR.bid > 0 });
+    } catch (e) { console.error('saude', e.message); return json(503, { ok: false }); }
+  }
   let dono = null;
   for (const a of accounts(env)) if (igual(chave, a.chave)) dono = a.nome;  // as mesmas contas do Bigodds
   if (!dono) {
