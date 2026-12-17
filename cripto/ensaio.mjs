@@ -6,7 +6,6 @@ import { handle } from './core.js';
 import { falsa } from './falsa-cloudflare.mjs';
 
 const aqui = new URL('.', import.meta.url), env = falsa(JSON.parse(await readFile(new URL('ensaio.json', aqui))));
-globalThis.fetch = async (u, o) => { console.log('aviso que seguiria para o telemóvel:', o.body); return new Response(''); };  // no ensaio não sai nada do PC
 const TIPOS = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
 const csp = /Content-Security-Policy: (.*)/.exec(await readFile(new URL('web/_headers', aqui), 'utf8'))[1];
 createServer(async (q, r) => {

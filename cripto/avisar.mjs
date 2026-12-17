@@ -1,18 +1,27 @@
 // Tarefa do GitHub (de 5 em 5 min à hora do Bigodds ao vivo, de 30 em 30 fora dela): envia os avisos de cada pessoa para o telemóvel.
 // Usa as mesmas contas da app (core.js). Não escreve nos registos o que enviou nem os canais: o repositório é público.
-import { avisosNovos, enviarAviso, hoje } from './core.js';
+import { avisosNovos, hoje } from './core.js';
+
+export async function enviarAviso(canal, a) {
+  const r = await fetch('https://ntfy.sh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({ topic: canal, title: a.titulo, message: a.texto, priority: a.urgente ? 5 : 3, click: 'https://crypto-mentor.pages.dev/' }) });
+  if (!r.ok) throw new Error('ntfy ' + r.status);
+}
 
 export async function avisar(env, precos, enviar = enviarAviso, agora = Date.now()) {
   const contas = (await env.DB.prepare('select dono, canal, vistos from cripto_avisos where ativo=1 and canal is not null').all()).results;
   const hora = Number(new Date(agora).toLocaleString('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', hourCycle: 'h23' }));
   let enviados = 0, falhas = 0;
   for (const c of contas) try {  // a falha de uma conta não trava as outras
+    if (c.vistos == null) {  // acabou de ligar: a mensagem de teste segue pelo mesmo caminho dos avisos
+      await enviar(c.canal, { chave: 'teste', titulo: 'Crypto Mentor', texto: 'Está a funcionar: os avisos das tuas moedas vão chegar aqui, com a app fechada.' }); enviados++;
+    }
     const { novos, depois } = avisosNovos(await hoje(env, c.dono, precos), JSON.parse(c.vistos || '{}'), agora, hora);
     for (const a of novos) {
       try { await enviar(c.canal, a); depois[a.chave] = { enviado: agora, ultimo: agora }; enviados++; } catch { falhas++; }  // fica por marcar: tenta na próxima
     }
     const v = JSON.stringify(depois);
-    if (v !== (c.vistos || '{}')) await env.DB.prepare('update cripto_avisos set vistos=? where dono=?').bind(v, c.dono).run();
+    if (v !== c.vistos) await env.DB.prepare('update cripto_avisos set vistos=? where dono=?').bind(v, c.dono).run();
   } catch { falhas++; }
   return { contas: contas.length, enviados, falhas };
 }

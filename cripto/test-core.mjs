@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as C from './core.js';
-import { avisar } from './avisar.mjs';
+import { avisar, enviarAviso } from './avisar.mjs';
 import { falsa } from './falsa-cloudflare.mjs';
 
 const agora = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Lisbon' }).replace(' ', 'T');
@@ -120,34 +120,35 @@ env = falsa(); assert.equal((await call('saude', undefined, null)).s, 503); h = 
 // --- avisos no telemóvel ---
 const DIA = 864e5, as = (dia, hora) => Date.parse(`2026-12-${dia}T${hora}:00Z`);  // no inverno, Lisboa = UTC
 const fresca = () => falsa(DADOS, { 'ntfy:Dário': { ativo: true, topic: 'bigodds-abc' }, 'ntfy:Ana': { ativo: false, topic: 'bigodds-xyz' } });
-let ntfy = [], ntfyOk = true;
-globalThis.fetch = async (u, o) => { assert.equal(String(u), 'https://ntfy.sh'); ntfy.push(JSON.parse(o.body)); return new Response('', { status: ntfyOk ? 200 : 500 }); };
 env = fresca(); vivos = { BTCEUR: [10, 10] };
-assert.deepEqual((await call('avisos')).j, { ativo: false, canal: null, do_bigodds: false }); assert.equal((await call('avisos', undefined, 'errada')).s, 401);
-let av = (await call('avisos', { ativo: true })).j; assert.equal(av.canal, 'bigodds-abc'); assert.ok(av.ativo && av.do_bigodds && !av.erro); assert.equal(ntfy.length, 1);  // reaproveita o do Bigodds
-ntfyOk = false; av = (await call('avisos', { ativo: true }, 'maçã:2')).j; assert.match(av.canal, /^crypto-mentor-[a-z2-7]{16}$/); assert.ok(av.erro && av.ativo); ntfyOk = true;
+assert.deepEqual((await call('avisos')).j, { ativo: false, canal: null, do_bigodds: false, por_confirmar: false }); assert.equal((await call('avisos', undefined, 'errada')).s, 401);
+let av = (await call('avisos', { ativo: true })).j; assert.equal(av.canal, 'bigodds-abc'); assert.ok(av.ativo && av.do_bigodds && av.por_confirmar);  // reaproveita o do Bigodds
+av = (await call('avisos', { ativo: true }, 'maçã:2')).j; assert.match(av.canal, /^crypto-mentor-[a-z2-7]{16}$/); assert.ok(av.ativo && !av.do_bigodds);
 await call('avisos', { ativo: false }, 'maçã:2'); assert.equal((await call('avisos', undefined, 'maçã:2')).j.canal, av.canal);  // ao voltar a ligar, o canal é o mesmo
 assert.equal((await call('avisos', { ativo: 'sim' }, 'maçã:2')).j.ativo, false);
 
 await call('decisoes', compra({ data: diasAntes(5) }));  // sai aos 9
 let saiu = []; const enviar = async (canal, a) => { saiu.push([canal, a.chave, a.texto]); }, P = bid => ({ BTCEUR: { bid, ask: bid }, SOLEUR: { bid: 10, ask: 10 } });
 const ronda = async (bid, t, e = enviar) => { saiu = []; const r = await avisar(env, P(bid), e, t); return [r, saiu.map(x => x[1]).sort().join()]; };
-assert.equal((await ronda(12, as(17, '03:00')))[1], '');  // de noite, o que não é urgente espera
+const falha = async () => { throw new Error('ntfy 500'); };
+assert.equal((await ronda(12, as(17, '02:55'), falha))[0].falhas, 1); assert.ok((await call('avisos')).j.por_confirmar);  // o teste não seguiu: repete
+assert.equal((await ronda(12, as(17, '03:00')))[1], 'teste'); assert.equal((await call('avisos', { ativo: true })).j.por_confirmar, false);  // carregar outra vez não apaga o que já foi avisado
+assert.equal((await ronda(12, as(17, '03:05')))[1], '');  // de noite, o que não é urgente espera
 assert.equal((await ronda(12, as(17, '09:00')))[1], 'regras:SOL'); assert.ok(saiu.every(x => x[0] === 'bigodds-abc'));
 assert.equal((await ronda(12, as(17, '09:05')))[1], '');  // não repete
 assert.equal((await ronda(9.2, as(17, '09:10')))[1], 'perto:BTC');
-const falha = async () => { throw new Error('ntfy 500'); };
 assert.deepEqual((await ronda(8.9, as(17, '23:00'), falha))[0], { contas: 1, enviados: 0, falhas: 1 });  // falhou: tenta na ronda seguinte
 assert.equal((await ronda(8.9, as(17, '23:05')))[1], 'saida:BTC'); assert.ok(!/0,0|quantidade|1 BTC/.test(saiu[0][2]));  // urgente segue de noite, sem dizer quanto tens
 assert.equal((await ronda(9.1, as(17, '23:10')))[1], ''); assert.equal((await ronda(8.9, as(17, '23:15')))[1], '');  // a oscilar à volta do preço não enche o telemóvel
 assert.equal((await ronda(8.9, as(18, '23:10')))[1], 'saida:BTC');  // continua abaixo um dia depois: lembra
 assert.equal((await ronda(12, as(25, '10:00')))[1], 'regras:SOL');  // situação nova depois de dias sem ela
 env.DB.s.exec("update cripto_avisos set ativo=1 where dono='Ana'"); env.DB.s.exec("insert into cripto_decisoes(dono,data,tipo,par,quantidade,preco,comissao_eur) values('Ana','2026-12-01T10:00:00','venda','BTCEUR',1,1,0)");
-assert.equal((await ronda(8.9, as(26, '10:00')))[1], 'saida:BTC'); assert.equal((await avisar(env, P(12), enviar, as(26, '10:05'))).falhas, 1);  // conta com dados estragados não trava a outra
+assert.equal((await ronda(8.9, as(26, '10:00')))[1], 'saida:BTC,teste');  assert.equal((await avisar(env, P(12), enviar, as(26, '10:05'))).falhas, 1);  // conta com dados estragados não trava a outra
 await call('avisos', { ativo: false }); env.DB.s.exec("update cripto_avisos set ativo=0"); assert.equal((await ronda(5, as(28, '10:00')))[0].contas, 0);
-globalThis.fetch = () => { throw new Error('rede'); };
+let pedido; globalThis.fetch = async (u, o) => { pedido = [u, JSON.parse(o.body)]; return new Response('', { status: 429 }); };
+await assert.rejects(enviarAviso('c', { titulo: 'T', texto: 'x', urgente: true }), /429/); assert.equal(pedido[0], 'https://ntfy.sh'); assert.equal(pedido[1].priority, 5);
 
-// O código do servidor só fala com o ntfy.sh; o do telemóvel só lê preços públicos, sem chaves
-const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.deepEqual(codigo.match(/fetch\([^,]*/g), ["fetch('https://ntfy.sh'"]); assert.ok(!/X-MBX|signature|\/order/.test(codigo));
+// O código do servidor não faz pedidos a ninguém; o do telemóvel só lê preços públicos, sem chaves
+const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.ok(!/fetch\(|X-MBX|signature|\/order/.test(codigo));
 const app = readFileSync(new URL('web/app.js', import.meta.url), 'utf8'); assert.deepEqual([...new Set(app.match(/https:\/\/[\w.-]+[\w\/]*/g))], ['https://data-api.binance.vision/api/v3/ticker/bookTicker']); assert.ok(!/X-MBX|signature|\/order/.test(app));
 console.log('core: tudo certo');

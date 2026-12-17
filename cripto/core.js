@@ -1,5 +1,5 @@
-// Crypto Mentor na Cloudflare: o plano de cada pessoa e a análise publicada pelo GitHub, tudo na D1. Só fala com o ntfy.sh, para os avisos:
-// a Binance recusa pedidos da Cloudflare (403), por isso os preços do momento vêm do telemóvel, no cabeçalho x-precos.
+// Crypto Mentor na Cloudflare: o plano de cada pessoa e a análise publicada pelo GitHub, tudo na D1. Não fala com mais ninguém:
+// a Binance (403) e o ntfy.sh (429) recusam pedidos da Cloudflare. Os avisos saem do GitHub (avisar.mjs) e os preços do momento vêm do telemóvel, no cabeçalho x-precos.
 // Modo manual assistido: não existe aqui código que envie ordens, nem chave nenhuma da Binance.
 // Plano grátis: 10 ms de CPU por pedido, por isso a análise pesada corre no GitHub (sync.py).
 import { accounts } from '../cloud/worker-core.js';
@@ -287,23 +287,16 @@ export function avisosNovos(h, vistos, agora, hora) {
   }
   return { novos, depois };
 }
-export async function enviarAviso(canal, a) {
-  const r = await fetch('https://ntfy.sh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
-    body: JSON.stringify({ topic: canal, title: a.titulo, message: a.texto, priority: a.urgente ? 5 : 3, click: 'https://crypto-mentor.pages.dev/' }) });
-  if (!r.ok) throw new Error('ntfy ' + r.status);
-}
 async function avisos(env, dono, d) {
-  const antes = await env.DB.prepare('select ativo, canal from cripto_avisos where dono=?').bind(dono).first();
-  if (!d) return { ativo: !!antes?.ativo, canal: antes?.canal || null, do_bigodds: !!antes?.canal?.startsWith('bigodds-') };
-  let canal = antes?.canal, erro;
+  const antes = await env.DB.prepare('select ativo, canal, vistos from cripto_avisos where dono=?').bind(dono).first();
+  if (!d) return { ativo: !!antes?.ativo, canal: antes?.canal || null, do_bigodds: !!antes?.canal?.startsWith('bigodds-'), por_confirmar: !!antes?.ativo && antes.vistos == null };
+  let canal = antes?.canal;
   if (d.ativo === true && !canal) {
     const b = await env.KV.get('ntfy:' + dono, 'json');  // quem já recebe os do Bigodds não precisa de configurar nada
     canal = b?.ativo && b.topic ? b.topic : 'crypto-mentor-' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => 'abcdefghijklmnopqrstuvwxyz234567'[x % 32]).join('');
   }
-  await env.DB.prepare('insert into cripto_avisos(dono, ativo, canal) values(?,?,?) on conflict(dono) do update set ativo=excluded.ativo, canal=excluded.canal').bind(dono, d.ativo === true ? 1 : 0, canal ?? null).run();
-  if (d.ativo === true) try { await enviarAviso(canal, { titulo: 'Crypto Mentor ligada', texto: 'Teste: a partir de agora recebes aqui os avisos das tuas moedas, com a app fechada.' }); }
-  catch { erro = 'Ficou ligado, mas a mensagem de teste não seguiu. Desliga e volta a ligar daqui a pouco.'; }
-  return { ativo: d.ativo === true, canal: canal ?? null, do_bigodds: !!canal?.startsWith('bigodds-'), erro };
+  await env.DB.prepare('insert into cripto_avisos(dono, ativo, canal) values(?,?,?) on conflict(dono) do update set vistos=case when cripto_avisos.ativo=1 then vistos end, ativo=excluded.ativo, canal=excluded.canal').bind(dono, d.ativo === true ? 1 : 0, canal ?? null).run();
+  return avisos(env, dono);
 }
 
 async function simular(env, dono, q, vivos) {

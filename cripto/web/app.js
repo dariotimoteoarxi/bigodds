@@ -260,7 +260,7 @@ function desenharAvisos(c) {
     ${c.ativo && c.do_bigodds ? '<p class="muted">Chegam pelo mesmo canal do Bigodds: não precisas de configurar nada.</p>' : ''}
     ${c.ativo && !c.do_bigodds ? `<ol><li>Instala a app <strong>ntfy</strong> (Play Store ou App Store).</li><li>Na app, toca em <strong>+</strong> e escreve este canal: <strong class="canal">${esc(c.canal)}</strong></li></ol>` : ''}
     ${c.ativo ? '<p class="muted">O nome do canal é secreto: quem o souber vê os avisos, que referem as tuas moedas e preços de saída, mas nunca quanto tens. Passam pelo serviço ntfy.sh.</p>' : ''}
-    ${c.erro ? `<p class="aviso">${esc(c.erro)}</p>` : ''}
+    ${c.por_confirmar ? '<p>A mensagem de teste chega dentro de 5 a 30 minutos. Se não chegar, os avisos não estão a funcionar.</p>' : ''}
     <button class="${c.ativo ? 'secundario' : 'primario'}">${c.ativo ? 'Desligar avisos' : 'Ligar avisos'}</button>`;
   $('#avisos button').onclick = async e => {
     e.target.disabled = true;
