@@ -277,7 +277,8 @@ function renderSim(s) {
 
 // Trading: sinais de curto prazo e conta de treino, com dinheiro a fingir.
 const carregarTrading = () => carregar('#trading-corpo', async el => {
-  const d = await api('/api/trading'), Q = d.nasdaq, R = d.limites_robo, X = d.testes.cripto, T = d.treino, dif = T.banca - T.inicial, D = T.desempenho;
+  const d = await api('/api/trading'), Q = d.nasdaq, C = d.robos.find(r => r.nome === 'Cripto'), dias = d.ronda ? Math.floor((Date.now() - Date.parse(d.ronda.desde)) / 864e5) : 0,
+    passou = C && dias >= 90 && C.desempenho.vendas >= 30 && C.banca > C.inicial, R = d.limites_robo, X = d.testes.cripto, T = d.treino, dif = T.banca - T.inicial, D = T.desempenho;
   const teste = c => d.testes[c] && `<tr><td>${CLASSES[c]}</td><td class="n ${cls(d.testes[c].media)}">${pct(d.testes[c].media)}</td><td class="n">${pct(d.testes[c].acerto, 0).replace('+', '')}</td><td class="n">${d.testes[c].ganham} de ${d.testes[c].ativos}</td><td class="n">${d.testes[c].batem_guardar} de ${d.testes[c].ativos}</td><td>${d.testes[c].aprovada ? 'Dá sinais' : 'Reprovada: sem sinais'}</td></tr>`;
   const A = d.testes.acoes;
   el.innerHTML = `
@@ -291,8 +292,11 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
         <dt>Quanto pôr, no máximo</dt><dd>${s.montante ? eur(s.montante) : '0 €'}</dd><dt>Ganho médio no passado</dt><dd>${eur(s.media_eur)} em ${eur(s.valor)}</dd><dt>Comissões, ida e volta</dt><dd>${eur(s.custo_ida_volta)}</dd></dl>
       ${s.compensa ? '' : '<p class="aviso">Não compensa com a tua comissão: ela come o ganho médio. Só para treino.</p>'}
       <button class="primario" data-treinar="${esc(s.par)}">Comprar a fingir</button> <button class="secundario" data-simular="${esc(s.par)}" data-classe="${s.classe}">Analisar e simular</button></article>`).join('')}
-    <article class="cartao espaco"><h3>Por onde começo?</h3>
-      <ol><li>Vê em baixo o melhor do dia. É onde há mais movimento.</li><li>Compra-o a fingir na conta de treino, com o montante indicado, e decide antes a que preço sais.</li><li>Repete até teres 30 vendas. Se o total for negativo, não passes para dinheiro real.</li></ol></article>
+    <article class="cartao espaco"><h3>Os teus 50 €, por etapas</h3>
+      <ol><li><strong>A fingir (${passou ? 'feita' : 'estás aqui'}).</strong> Dinheiro real: 0 €. O robô da cripto tem de chegar a 90 dias, 30 vendas e resultado positivo. ${C ? `Vai em ${dias} dias, ${C.desempenho.vendas} vendas e ${eur(C.banca - C.inicial)}.` : 'Ainda não começou.'} Entretanto, pratica tu na conta de treino.</li>
+        <li><strong>Pouco dinheiro.</strong> No máximo 10 € reais ao todo, com a venda automática marcada na própria ordem. Também até 30 vendas.</li>
+        <li><strong>Mais um pouco.</strong> Até 30 €, só se a etapa 2 acabar com ganho.</li></ol>
+      <p><strong>Quando parar:</strong> se perderes 5 € reais no total, paras e voltas à etapa 1. Nenhuma regra evita todas as perdas, mas esta impede que uma perda pequena passe a grande.</p></article>
     ${Object.keys(d.dia).length ? `<h2>O melhor do dia para trading</h2>
     <p>É o ativo que mais se mexe para o custo que tem. Diz <strong>onde</strong> há movimento, não diz se vai subir ou descer.</p>
     <div class="grelha3">${Object.entries(d.dia).map(([k, x]) => { const a = x.lista[0]; return `<article class="cartao"><h3>${CLASSES[k]}: ${nome(a.base, a.nome)}</h3>
@@ -340,6 +344,15 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
         ${X?.sem_3_melhores != null ? `<li>Sem as 3 melhores operações em ${X.operacoes}, a média da cripto passa de ${pct(X.media)} para ${pct(X.sem_3_melhores)}. Se falhares essas, o resultado é outro.</li>` : ''}
         <li>Uma notícia má pode fazer o preço saltar abaixo do preço de saída, e a perda é maior do que a prevista.</li>
         <li>Muita gente usa regras parecidas, e o que resultou antes pode deixar de resultar.</li></ul></details>
+    <details class="cartao espaco"><summary><strong>Estratégias que testei e não entraram</strong></summary>
+      <h3 class="espaco">TCT (The Composite Trader)</h3>
+      <p>Três toques num intervalo de preços, compra quando o preço quebra para cima, saída atrás do terceiro toque e alvo no topo do intervalo. Programei a minha leitura do que é público: o curso é pago e ele decide parte a olho.</p>
+      <p>Testei só compras, em 8 criptomoedas e 3 anos, com 0,12 % de custo por compra e venda. Por cada 1 € arriscado, perdeu entre 0,03 € e 0,31 € nos gráficos de 15 minutos e entre 0,09 € e 0,81 € nos de 1 hora. Nos de 4 horas ganhou um pouco, mas com 14 a 40 operações, o que pode ser sorte. No Nasdaq foi positiva, com 18 operações ou menos: não chega para concluir.</p>
+      <h3>Moedas novas</h3>
+      <p>Comprar no fim do primeiro dia as 314 moedas lançadas na Binance em 3 anos: ao fim de 30 dias, a média foi de -10,9 %, e ao fim de 90 dias, de -25,6 %. Só 26 em cada 100 estavam a ganhar aos 90 dias.</p>
+      <h3>Dicas de influenciadores no X</h3>
+      <p>Um <a href="https://www.library.hbs.edu/working-knowledge/when-celebrity-crypto-influencers-rake-in-cash-investors-lose-big" target="_blank" rel="noopener">estudo de 36 000 publicações</a> encontrou +1,8 % no primeiro dia e -6,5 % ao fim de 30 dias.</p>
+      <p class="muted">Testes feitos a 17/12/2026. Não são recalculados.</p></details>
     <p class="muted">Só vale a pena pensar em dinheiro real se, depois de pelo menos 3 meses e 30 vendas, o resultado for positivo. Mesmo assim não garante nada.</p>
     <h2>O teu treino</h2>
     ${T.erro_precos ? `<p class="aviso">${esc(T.erro_precos)}</p>` : ''}

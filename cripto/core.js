@@ -478,7 +478,7 @@ async function simular(env, dono, q, vivos) {
       `Na MEXC, na negociação à vista (Spot), procura ${m.base}/${usdt ? 'USDT' : 'EUR'}. Não uses futuros, margem nem alavancagem.`,
       usdt ? 'Escolhe Comprar, ordem «Limite», ao preço que aparecer lá em USDT. O daqui está em euros e já inclui a troca.' : `Escolhe Comprar, ordem «Limite», preço ${eur(preco)}. A ordem «Mercado» pode sair mais cara.`,
       `Montante: ${eur(gasto)} (cerca de ${String(qtd).replace('.', ',')} ${m.base}).`, 'Antes de confirmar, vê a comissão. Se for maior do que a desta simulação, o resultado piora.',
-      `Cria logo a ordem de venda (stop) em ${eur(stop)}, ou pelo menos um alerta de preço.`, 'Regista aqui a operação com o preço e a comissão que pagaste.'],
+      `Na mesma ordem, liga a opção TP/SL e põe a perda (SL) ${usdt ? `${(100 * (1 - stop / preco)).toFixed(1).replace('.', ',')} % abaixo do preço de compra` : `em ${eur(stop)}`}. A MEXC vende sozinha se lá chegar, mesmo contigo longe. Só fica ativa depois de a compra estar completa, e numa queda muito rápida pode não vender a esse preço.`, 'Regista aqui a operação com o preço e a comissão que pagaste.'],
     fontes: [cripto ? { fonte: 'MEXC, preços públicos', obtido_em: L.de || new Date().toISOString() } : { fonte: 'Yahoo Finance, com atraso', obtido_em: m.visto_em }, { fonte: 'Análise da Crypto Mentor', obtido_em: b.gerado }],
   };
 }

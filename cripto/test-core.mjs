@@ -184,7 +184,7 @@ env.DB.s.prepare("update cripto_analise set valor=? where chave='base'").run(JSO
 
 // Moeda que na MEXC só se compra com USDT: o preço em euros já paga a troca nos dois sentidos, e o guia explica-a
 env = falsa({ ...DADOS, base: { ...BASE, mercados: [{ ...BASE.mercados[3], mexc: 'SOLUSDT' }] } }); vivos = { SOLUSDT: [11, 11], EURUSDT: [1.1, 1.1] };
-s = (await call('simular?par=SOLEUR&montante=8')).j; perto(s.preco_estimado, 10 * 1.0008); assert.match(s.guia.join(), /troca os euros por USDT.*SOL\/USDT/); assert.ok(s.risco.cenarios[1].resultado_eur < 0);
+s = (await call('simular?par=SOLEUR&montante=8')).j; perto(s.preco_estimado, 10 * 1.0008); assert.match(s.guia.join(), /troca os euros por USDT.*SOL\/USDT/); assert.match(s.guia.join(), /\(SL\) \d+,\d % abaixo do preço de compra/); assert.ok(s.risco.cenarios[1].resultado_eur < 0);
 vivos = { SOLUSDT: [11, 11] }; assert.match((await call('simular?par=SOLEUR&montante=8')).j.risco.alertas.join(), /última análise/);  // sem câmbio não inventa um preço
 assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limites);
 
