@@ -1,13 +1,16 @@
 # Crypto Mentor
 
 App de apoio a investir em cripto com pouco dinheiro (até 100 €). Analisa, simula e regista. **Nunca compra nem vende.**
-Vive ao lado do Bigodds: mesma base de dados (tabelas `cripto_*`), mesma KV (chaves `cripto:*`) e mesmas contas
+Vive ao lado do Bigodds: mesma base de dados (tabelas `cripto_*`) e mesmas contas
 (`BIGODDS_UTILIZADORES`), mas com endereço próprio, para se instalarem as duas no telemóvel. Não precisa de nenhum PC ligado.
 
 ## Como corre
 
-- **GitHub Actions** (`bigodds.yml`, análise completa, de 30 em 30 min): `sync.py` analisa o mercado e publica na KV.
-- **Cloudflare Pages** (`core.js`): guarda o plano de cada pessoa na D1, faz as contas e vai buscar os preços do momento.
+- **GitHub Actions** (`bigodds.yml`, análise completa, de 30 em 30 min): `sync.py` analisa o mercado e publica na D1
+  (não na KV: o plano grátis só dá 1000 escritas por dia e o Bigodds precisa delas).
+- **Cloudflare Pages** (`core.js`): guarda o plano de cada pessoa na D1 e faz as contas. `/api/saude` diz se está a funcionar.
+- **Telemóvel**: pede os preços do momento ao endereço público da Binance, que recusa pedidos da Cloudflare. Pede sempre
+  todas as moedas, para não revelar quais tens. Se falhar, a app usa os da última análise e avisa.
 - **Publicar**: qualquer alteração em `cripto/` no ramo `main` corre os testes e publica (`cripto.yml`).
 
 | Ficheiro | Papel |

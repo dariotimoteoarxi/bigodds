@@ -43,16 +43,12 @@ const analise = { estado: 'esperar', motivos: [], queda: 0.2, media50: 9, fecho:
 const moeda = (base, x = {}) => ({ par: base + 'EUR', base, preco: 10, var24h: 0, avisos: [], delisting: false, filtros: { step: '0.00100000', tick: '0.01', min_qtd: '0.001', min_total: '5' }, analise, ...x });
 const BASE = { gerado: new Date().toISOString(), mercados: [moeda('BTC'), moeda('LUNA'), moeda('ADA', { delisting: true }), moeda('SOL', { analise: { ...analise, estado: 'cumpre', regras: [] } })], mercado_a_subir: false, comissao_teste: 0.4, contexto: {} };
 const NOT = { itens: [{ titulo: '=x', ativos: ['BTC'], pares: [], importancia: 'media', tema: 'Mercado', data: null }], falhas: [], nota: '' };
-let env = falsa({ 'cripto:base': BASE, 'cripto:noticias': NOT }), binanceOk = true, pedidos = [];
-const livro = { BTCEUR: [8, 8.1], LUNAEUR: [0, 0], ADAEUR: [1, 1], SOLEUR: [10, 10] };
-globalThis.fetch = async u => {
-  u = new URL(u); pedidos.push(u);
-  if (!binanceOk) throw new Error('em baixo');
-  if (u.pathname.endsWith('klines')) return Response.json(Array.from({ length: Number(u.searchParams.get('limit')) }, (_, i, n = Number(u.searchParams.get('limit'))) => [Date.now() - (n - 1 - i) * 864e5, 0, 0, 0, '10']));
-  return Response.json(JSON.parse(u.searchParams.get('symbols')).map(s => ({ symbol: s, bidPrice: String(livro[s][0]), askPrice: String(livro[s][1]) })));
-};
+const FECHOS = Array.from({ length: 800 }, (_, i) => [new Date(Date.now() - (799 - i) * 864e5).toISOString().slice(0, 10), 10]);
+const DADOS = { base: BASE, noticias: NOT, 'fechos:BTCEUR': FECHOS };
+let env = falsa(DADOS), vivos = { BTCEUR: [8, 8.1], LUNAEUR: [0, 0], ADAEUR: [1, 1], SOLEUR: [10, 10] };
+globalThis.fetch = () => { throw new Error('a app na Cloudflare não fala com mais ninguém'); };
 const call = async (rota, corpo, chave = 'segredo-de-teste', x = {}) => {
-  const r = await C.handle(new Request('https://x/api/' + rota, { method: corpo === undefined ? 'GET' : 'POST', headers: { ...(chave !== null ? { 'x-chave': encodeURIComponent(chave) } : {}), 'content-type': 'application/json' },
+  const r = await C.handle(new Request('https://x/api/' + rota, { method: corpo === undefined ? 'GET' : 'POST', headers: { ...(chave !== null ? { 'x-chave': encodeURIComponent(chave) } : {}), 'content-type': 'application/json', ...(vivos ? { 'x-precos': typeof vivos === 'string' ? vivos : JSON.stringify(vivos) } : {}) },
     body: corpo === undefined ? undefined : JSON.stringify(corpo), ...x }), env);
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { s: r.status, j };
 };
@@ -64,8 +60,8 @@ assert.equal((await call('decisoes', compra(), 'errada')).s, 401);
 assert.equal((await call('plano', undefined, 'maçã:2')).s, 200);  // acentos e «:» na palavra-passe
 
 // Verificação pública: diz se funciona, sem dados de ninguém
-let sd = await call('saude', undefined, null); assert.equal(sd.s, 200); assert.deepEqual(Object.keys(sd.j), ['ok', 'analise', 'precos_ao_vivo']);
-binanceOk = false; assert.equal((await call('saude', undefined, null)).s, 503); binanceOk = true;
+let sd = await call('saude', undefined, null); assert.equal(sd.s, 200); assert.deepEqual(Object.keys(sd.j), ['ok', 'analise']);
+assert.equal((await call('pares', undefined, null)).s, 401); assert.equal((await call('pares')).j.length, 4);
 
 // Entradas recusadas
 for (const x of [{ preco: '42.406' }, { preco: '42.406,50' }, { quantidade: '-1' }, { quantidade: 'abc' }, { quantidade: '' }, { stop: '11' }, { comissao_eur: '5' }, { justificacao: ' ' }, { par: 'BTCUPEUR' }, { par: 'BTCUSDT' },
@@ -113,13 +109,14 @@ await call('decisoes', { tipo: 'nao_operar', par: 'BTCEUR', justificacao: '=HYPE
 const d = (await call('exportar/diario.csv')).j; assert.ok(d.includes(`"'=HYPERLINK(""x"")"`)); assert.ok(d.includes(';sim;engano'));
 
 // Binance em baixo, análise parada e app acabada de publicar: a banca continua visível e há aviso
-binanceOk = false; h = (await call('hoje')).j; assert.match(h.alertas[0].texto + h.alertas[1]?.texto, /não respondeu agora/); binanceOk = true;
-env = falsa({ 'cripto:base': { ...BASE, gerado: '2026-01-01T00:00:00Z' }, 'cripto:noticias': { ...NOT, falhas: ['Binance (anúncios oficiais): HTTPError'] } });
+for (const x of [null, '{', '[]', '{"BTCEUR":["x",1]}', '{"BTCEUR":[-1,1],"__proto__":[1,1]}']) { vivos = x; h = (await call('hoje')).j; assert.match(h.alertas.map(a => a.texto).join(), /Sem preços deste momento/); assert.ok(h.precos_de); }
+vivos = null; assert.match((await call('simular?par=SOLEUR&montante=9')).j.risco.alertas.join(), /última análise/);
+env = falsa({ base: { ...BASE, gerado: '2026-01-01T00:00:00Z' }, noticias: { ...NOT, falhas: ['Binance (anúncios oficiais): HTTPError'] } });
 h = (await call('hoje')).j; assert.equal(h.criterios, null); assert.match(h.alertas[0].texto, /parada/); assert.ok(h.alertas.some(a => /vão sair da Binance/.test(a.texto)));
 assert.equal((await call('simular?par=SOLEUR&montante=9')).j.estado, 'esperar');
-env = falsa(); h = (await call('hoje')).j; assert.equal(h.banca.atual, 100); assert.equal((await call('mercado')).s, 503);
+env = falsa(); assert.equal((await call('saude', undefined, null)).s, 503); h = (await call('hoje')).j; assert.equal(h.banca.atual, 100); assert.equal((await call('mercado')).s, 503);
 
-// Só se fala com o endereço de dados públicos, só leitura, sem chaves
-assert.ok(pedidos.every(u => u.origin === 'https://data-api.binance.vision' && !/signature|apiKey|order/.test(u.href)));
-const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.equal((codigo.match(/fetch\(/g) || []).length, 1); assert.ok(!/X-MBX|signature|\/order/.test(codigo));
+// O código do servidor não faz pedidos a ninguém; o do telemóvel só lê preços públicos, sem chaves
+const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.ok(!/fetch\(|X-MBX|signature|\/order/.test(codigo));
+const app = readFileSync(new URL('web/app.js', import.meta.url), 'utf8'); assert.deepEqual([...new Set(app.match(/https:\/\/[\w.-]+[\w\/]*/g))], ['https://data-api.binance.vision/api/v3/ticker/bookTicker']); assert.ok(!/X-MBX|signature|\/order/.test(app));
 console.log('core: tudo certo');

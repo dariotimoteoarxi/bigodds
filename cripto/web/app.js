@@ -23,8 +23,21 @@ async function pedir(url, opcoes = {}) {
   if (r.status === 401) { document.body.classList.add('fora'); $('#entrar').hidden = false; }
   return r;
 }
+// Preços do momento, pedidos por este aparelho ao endereço público da Binance: todas as moedas, para não revelar quais tens.
+let pares = null, precosVivos = null;
+async function precosAgora() {
+  if (precosVivos && Date.now() - precosVivos.t < 20000) return precosVivos.v;
+  try {
+    if (!pares?.length) { const r = await pedir('/api/pares'); if (!r.ok) return ''; pares = await r.json(); }
+    const r = await fetch('https://data-api.binance.vision/api/v3/ticker/bookTicker?symbols=' + encodeURIComponent(JSON.stringify(pares)), {signal: AbortSignal.timeout(5000), referrerPolicy: 'no-referrer'});
+    if (!r.ok) return '';
+    precosVivos = {t: Date.now(), v: JSON.stringify(Object.fromEntries((await r.json()).map(x => [x.symbol, [Number(x.bidPrice), Number(x.askPrice)]])))};
+    return precosVivos.v;
+  } catch { return ''; }  // sem eles a app usa os da última análise e avisa
+}
 async function api(url, body) {
-  const r = await pedir(url, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const r = await pedir(url, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}
+    : {headers: /^\/api\/(hoje|plano|simular)/.test(url) ? {'x-precos': await precosAgora()} : {}});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erro || 'O servidor não respondeu como esperado.');
   return j;
@@ -148,7 +161,7 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
       ${medidor('Dinheiro investido', B.investido, h.limites.exposicao_max, eur)}
       ${medidor('Compras e vendas em 7 dias', h.operacoes_7d, h.limites.max_operacoes_semana, v => num(v, 0))}</article>
     <h2>Moedas</h2>
-    <p class="muted">Toca numa moeda para veres porquê, quanto pôr e como teria corrido no passado.${h.atualizado ? ` Análise de ${new Date(h.atualizado).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}.` : ''}</p>
+    <p class="muted">Toca numa moeda para veres porquê, quanto pôr e como teria corrido no passado.${h.atualizado ? ` Análise de ${new Date(h.atualizado).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}, ${h.precos_de ? 'com os preços dessa hora' : 'preços deste momento'}.` : ''}</p>
     ${ok.map(a => ativoHtml(a, K)).join('')}${esp.slice(0, 4).map(a => ativoHtml(a, K)).join('')}
     ${esp.length > 4 ? `<details class="grupo"><summary>Mais moedas para esperar (${esp.length - 4})</summary>${esp.slice(4).map(a => ativoHtml(a, K)).join('')}</details>` : ''}
     <details class="grupo"><summary>Moedas a evitar (${por('evitar').length})</summary>${por('evitar').map(a => ativoHtml(a, K)).join('')}</details>

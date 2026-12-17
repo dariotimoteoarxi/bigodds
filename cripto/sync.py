@@ -1,6 +1,6 @@
-"""Tarefa do GitHub: analisa o mercado e publica na KV da Cloudflare o que é igual para todos.
+"""Tarefa do GitHub: analisa o mercado e publica na D1 da Cloudflare o que é igual para todos.
 
-Não lê nem escreve o plano de ninguém (isso vive na D1 e só a app lhe mexe). Nenhuma chave da Binance é usada.
+Não lê nem escreve o plano de ninguém (só a app mexe nisso). Nenhuma chave da Binance é usada.
   python3 cripto/sync.py            publica
   python3 cripto/sync.py --ficheiro grava em cripto/ensaio.json, sem Cloudflare (para testar no PC)
 """
@@ -14,11 +14,19 @@ sys.path.insert(0, AQUI)
 sys.path.append(os.path.join(os.path.dirname(AQUI), 'cloud'))
 
 import analise
+import binance_publico as B
 import criterios
 import mercado
 import noticias
 
 COMISSAO_PCT = 0.4  # a do teste do passado; a de cada pessoa só conta nas contas dela (core.js)
+
+
+def _velas(par):
+    try:
+        return B.velas(par, criterios.HISTORICO)[0]  # em cache: já foi pedido pela análise
+    except OSError:
+        return None
 
 
 def recolher(fontes_anteriores):
@@ -31,12 +39,13 @@ def recolher(fontes_anteriores):
     crit = criterios.analisar(lista, COMISSAO_PCT)
     ativos = {a['par']: a for a in crit['ativos']}
     return {
-        'cripto:base': {'gerado': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
+        'base': {'gerado': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
                         'mercados': [{**m, 'analise': ativos[m['par']]} for m in lista], 'fontes': fontes + [crit['fonte']],
                         'mercado_a_subir': crit['mercado_a_subir'], 'comissao_teste': COMISSAO_PCT, 'contexto': mercado.contexto()},
-        'cripto:noticias': n,
-        'cripto:oportunidades': analise.oportunidades(lista),
-        'cripto:fontes': noticias._ultimo_bom,
+        'noticias': n,
+        'oportunidades': analise.oportunidades(lista),
+        'fontes': noticias._ultimo_bom,
+        **{'fechos:' + m['par']: velas for m in lista if (velas := _velas(m['par']))},
     }
 
 
@@ -48,9 +57,11 @@ if __name__ == '__main__':
     else:
         from cf import CF
         cf = CF()
-        tudo = recolher(json.loads(cf.kv_get('cripto:fontes') or '{}'))
-        for chave, valor in tudo.items():
-            cf.kv_put(chave, json.dumps(valor, ensure_ascii=False))
-    b = tudo['cripto:base']
+        antes = cf.query("select valor from cripto_analise where chave = 'fontes'")
+        tudo = recolher(json.loads(antes[0]['valor']) if antes else {})
+        # D1 e não KV: a KV grátis só aceita 1000 escritas por dia e o Bigodds precisa delas. Um só pedido: entra tudo ou nada.
+        linhas = [(k, json.dumps(v, ensure_ascii=False, separators=(',', ':'))) for k, v in tudo.items()][:45]
+        cf.query('insert or replace into cripto_analise(chave, valor) values ' + ','.join(['(?,?)'] * len(linhas)), [x for l in linhas for x in l])
+    b = tudo['base']
     print(f"cripto: {len(b['mercados'])} moedas, {sum(m['analise']['estado'] == 'cumpre' for m in b['mercados'])} passam nas regras, "
-          f"{len(tudo['cripto:noticias']['itens'])} notícias, sem resposta: {tudo['cripto:noticias']['falhas'] + b['contexto']['falhas']}")
+          f"{len(tudo['noticias']['itens'])} notícias, sem resposta: {tudo['noticias']['falhas'] + b['contexto']['falhas']}")

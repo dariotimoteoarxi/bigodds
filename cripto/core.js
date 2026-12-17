@@ -1,4 +1,5 @@
-// Crypto Mentor na Cloudflare: o plano de cada pessoa (D1), a análise publicada pelo GitHub (KV) e preços ao segundo.
+// Crypto Mentor na Cloudflare: o plano de cada pessoa e a análise publicada pelo GitHub, tudo na D1. Não fala com mais ninguém:
+// a Binance recusa pedidos da Cloudflare (403), por isso os preços do momento vêm do telemóvel, no cabeçalho x-precos.
 // Modo manual assistido: não existe aqui código que envie ordens, nem chave nenhuma da Binance.
 // Plano grátis: 10 ms de CPU por pedido, por isso a análise pesada corre no GitHub (sync.py).
 import { accounts } from '../cloud/worker-core.js';
@@ -10,9 +11,9 @@ export const SCHEMA = [
     motivo_anulacao text, registado_em text)`,
   `create table if not exists cripto_config(dono text not null, chave text, valor real, primary key(dono, chave))`,
   `create table if not exists cripto_licoes(dono text not null, id text, concluida_em text, primary key(dono, id))`,
+  `create table if not exists cripto_analise(chave text primary key, valor text)`,
 ];
 
-const BINANCE = 'https://data-api.binance.vision/api/v3/';  // dados públicos; não aceita ordens
 const TETO_CAPITAL = 100;  // capital inicial máximo definido pelo utilizador; subir exige mudar o código
 const LIMITES = { capital_inicial: 100, max_por_operacao: 20, exposicao_max: 60, perda_max_por_operacao: 2, perda_max_mensal: 10,
                   max_operacoes_semana: 3, comissao_pct: 0.4 };
@@ -154,24 +155,28 @@ export function periodico(fechos, montante, semanas, taxa) {
 
 // ---------- dados ----------
 
-async function binance(caminho, params) {
-  const r = await fetch(BINANCE + caminho + '?' + new URLSearchParams(params), { signal: AbortSignal.timeout(6000) });
-  if (!r.ok) throw new Error('Binance ' + r.status);
-  return r.json();
+// Análise publicada pelo sync.py: 'base', 'noticias', 'oportunidades' e 'fechos:PAR' ([[dia, fecho], ...]).
+async function analise(env, ...chaves) {
+  const r = await env.DB.prepare(`select chave, valor from cripto_analise where chave in (${chaves.map(() => '?').join(',') || 'null'})`).bind(...chaves).all();
+  const a = Object.fromEntries(r.results.map(x => [x.chave, JSON.parse(x.valor)]));
+  if (a.base) a.base.velha = Date.now() - Date.parse(a.base.gerado) > HORAS_VALIDA * 36e5;  // análise parada: não serve para decidir
+  return a;
 }
-const velas = async (par, n) => (await binance('klines', { symbol: par, interval: '1d', limit: Math.min(n, 1000) }))
-  .map(k => [new Date(k[0]).toISOString().slice(0, 10), Number(k[4])]);
-
-// Preços deste momento; se a Binance não responder, os da última análise, e a app diz de que horas são.
-async function livros(base, pares) {
-  const conhecidos = pares.filter(p => base?.mercados.some(m => m.par === p));
-  if (!conhecidos.length) return { de: null, p: {} };
+// Preços do momento enviados pelo telemóvel; só entram nas contas de quem os envia.
+function lerPrecos(texto) {
   try {
-    const d = await binance('ticker/bookTicker', { symbols: JSON.stringify(conhecidos) });
-    return { de: null, p: Object.fromEntries(d.map(x => [x.symbol, { bid: Number(x.bidPrice), ask: Number(x.askPrice) }])) };
-  } catch {
-    return { de: base.gerado, p: Object.fromEntries(base.mercados.filter(m => conhecidos.includes(m.par)).map(m => [m.par, { bid: m.preco, ask: m.preco }])) };
+    return Object.fromEntries(Object.entries(JSON.parse(texto || '{}')).filter(([, v]) => Array.isArray(v) && v.length === 2 && v.every(x => Number.isFinite(x) && x >= 0)).map(([p, [bid, ask]]) => [p, { bid, ask }]));
+  } catch { return {}; }
+}
+// Se faltar algum preço do momento, usa o da última análise, e a app diz de que horas é.
+function livros(base, pares, vivos) {
+  const p = {};
+  let de = null;
+  for (const m of base?.mercados || []) if (pares.includes(m.par)) {
+    if (Object.hasOwn(vivos, m.par)) p[m.par] = vivos[m.par];
+    else { p[m.par] = { bid: m.preco, ask: m.preco }; de = base.gerado; }
   }
+  return { de, p };
 }
 
 async function ler(env, dono) {
@@ -182,12 +187,6 @@ async function ler(env, dono) {
   const lim = { ...LIMITES, ...Object.fromEntries(l.results.map(x => [x.chave, x.valor])) };
   return { todas, decs, lim, agora, c: carteira(decs, agora), versao: todas.length + todas.filter(x => x.anulada).length };
 }
-const base = async env => {
-  const b = await env.KV.get('cripto:base', 'json');
-  if (b) b.velha = Date.now() - Date.parse(b.gerado) > HORAS_VALIDA * 36e5;  // análise parada: não serve para decidir
-  return b;
-};
-
 function novidades(n, meus) {
   const itens = (n?.itens || []).map(i => {
     const teus = meus.filter(b => i.ativos.includes(b) || i.pares.some(p => p.split('/')[0] === b));
@@ -197,9 +196,8 @@ function novidades(n, meus) {
   return { itens: itens.sort((a, b) => ordem[a.importancia] - ordem[b.importancia]), falhas: n ? n.falhas : ['Notícias'], nota: n?.nota || '' };
 }
 
-async function estadoPlano(env, dono, b, e, L) {
-  const { lim, c, decs, todas } = e, pares = Object.keys(c.abertas), sem = [];
-  L ||= await livros(b, pares);
+async function estadoPlano(env, dono, b, e, vivos) {
+  const { lim, c, decs, todas } = e, pares = Object.keys(c.abertas), L = livros(b, pares, vivos), sem = [];
   let aberto = 0;
   const posicoes = pares.map(par => {
     const p = { par, ...c.abertas[par] }, bid = L.p[par]?.bid;
@@ -210,7 +208,7 @@ async function estadoPlano(env, dono, b, e, L) {
   });
   const erros = [];
   if (sem.length) erros.push(`Sem preço atual para ${sem.join(', ')}: conta pelo que pagaste e o preço de saída não está a ser vigiado.`);
-  if (L.de) erros.push(`A Binance não respondeu agora: preços das ${lisboa(L.de).slice(11, 16)} de ${lisboa(L.de).slice(8, 10)}/${lisboa(L.de).slice(5, 7)}.`);
+  if (L.de) erros.push(`Sem preços deste momento: estes são das ${lisboa(L.de).slice(11, 16)} de ${lisboa(L.de).slice(8, 10)}/${lisboa(L.de).slice(5, 7)}.`);
   const lidas = await env.DB.prepare('select count(*) as n from cripto_licoes where dono=?').bind(dono).first();
   return {
     modo: { id: 'manual' }, modos: MODOS, limites: lim,
@@ -240,10 +238,10 @@ export function alertas(p, b, n) {
   return out.sort((a, c) => (a.nivel !== 'alta') - (c.nivel !== 'alta'));
 }
 
-async function hoje(env, dono) {
-  const [b, n, e] = await Promise.all([base(env), env.KV.get('cripto:noticias', 'json'), ler(env, dono)]), { lim, c, decs, agora } = e;
-  const L = await livros(b, (b?.mercados || []).map(m => m.par));
-  const nov = novidades(n, Object.keys(c.abertas).map(p => p.slice(0, -3))), p = await estadoPlano(env, dono, b, e, L);
+async function hoje(env, dono, vivos) {
+  const [{ base: b, noticias: n }, e] = await Promise.all([analise(env, 'base', 'noticias'), ler(env, dono)]), { lim, c, decs, agora } = e;
+  const L = livros(b, (b?.mercados || []).map(m => m.par), vivos);
+  const nov = novidades(n, Object.keys(c.abertas).map(p => p.slice(0, -3))), p = await estadoPlano(env, dono, b, e, vivos);
   const banca = p.capital.disponivel + soma(p.posicoes.map(x => x.valor_liquido ?? x.custo)), pausa = verificarLimites(lim, c, 0);
   let crit = null;
   if (b && !b.velha) {
@@ -257,33 +255,32 @@ async function hoje(env, dono) {
     const ordem = { cumpre: 0, esperar: 1, evitar: 2 }, certas = a => (a.regras || []).filter(r => r.ok).length;
     crit.ativos.sort((x, y) => ordem[x.estado] - ordem[y.estado] || certas(y) - certas(x));
   }
-  const pares = [...new Set(decs.filter(d => d.tipo !== 'nao_operar').map(d => d.par))].filter(x => b?.mercados.some(m => m.par === x));
-  const n0 = decs.length ? dias(decs[0].data, agora) + 2 : 0;
-  const series = Object.fromEntries(await Promise.all(pares.map(async x => [x, Object.fromEntries(await velas(x, n0).catch(() => []))])));
+  const pares = [...new Set(decs.filter(d => d.tipo !== 'nao_operar').map(d => d.par))].slice(-30), f = await analise(env, ...pares.map(x => 'fechos:' + x));
+  const series = Object.fromEntries(pares.map(x => [x, Object.fromEntries(f['fechos:' + x] || [])]));
   const serie = evolucao(lim, decs, series, agora.slice(0, 10));
   serie.at(-1).valor = r2(banca);
   const perda = perdaAceite(lim, c);
   return { banca: { atual: banca, inicial: lim.capital_inicial, investido: c.investido, disponivel: p.capital.disponivel, serie }, limites: lim, perdas_mes: c.perdas_mes,
-           operacoes_7d: c.operacoes_7d, criterios: crit, perda_aceite: perda, risco_pct: banca > 0 ? perda / banca : 0, contexto: b?.contexto || {}, atualizado: b?.gerado || null,
+           operacoes_7d: c.operacoes_7d, criterios: crit, perda_aceite: perda, risco_pct: banca > 0 ? perda / banca : 0, contexto: b?.contexto || {}, atualizado: b?.gerado || null, precos_de: L.de,
            alertas: alertas(p, b, nov), noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
            bloqueios: pausa, primeira_vez: !e.todas.length };
 }
 
-async function simular(env, dono, q) {
+async function simular(env, dono, q, vivos) {
   const montante = Number(q.get('montante')), limite = q.get('preco') ? Number(q.get('preco')) : null, par = (q.get('par') || '').toUpperCase();
   if (!(montante > 0 && montante < 1e6) || (limite !== null && !(limite > 0 && limite < 1e9))) mau('Montante e preço têm de ser números positivos.');
   validarPar(par);
-  const [b, { lim, c }] = await Promise.all([base(env), ler(env, dono)]), m = b?.mercados.find(x => x.par === par), a = m?.analise;
+  const [{ base: b }, { lim, c }] = await Promise.all([analise(env, 'base'), ler(env, dono)]), m = b?.mercados.find(x => x.par === par), a = m?.analise;
   if (!m || !a.queda) mau('Não há dados suficientes para simular esta moeda.');
   if (m.delisting) mau(`A Binance anunciou a saída de ${m.base}: a simulação de compra está bloqueada.`);
-  const L = await livros(b, [par]), { bid, ask } = L.p[par], taxa = lim.comissao_pct / 100;
+  const L = livros(b, [par], vivos), { bid, ask } = L.p[par], taxa = lim.comissao_pct / 100;
   const preco = limite ? arredondarAbaixo(limite, m.filtros.tick) : ask;
-  if (!(preco > 0 && bid > 0)) mau('Sem preço válido para esta moeda. Confirma o preço limite.');
+  if (!(preco > 0 && bid > 0 && ask >= bid)) mau('Sem preço válido para esta moeda. Confirma o preço limite.');
   const qtd = arredondarAbaixo(montante / preco, m.filtros.step), gasto = qtd * preco, liq = qtd * (1 - taxa);  // a comissão sai da cripto recebida
   if (qtd < Number(m.filtros.min_qtd) || gasto < Number(m.filtros.min_total)) mau(`Montante abaixo do mínimo para ${m.base} (${eur(Number(m.filtros.min_total))}).`);
   const saida = (descricao, p) => { const v = liq * p * (1 - taxa); return { descricao, preco: p, valor_liquido: r2(v), resultado_eur: r2(v - gasto), resultado_pct: v / gasto - 1 }; };
   const ref = bid * preco / ask, stop = preco * (1 - a.queda), perda = gasto - liq * stop * (1 - taxa), aceite = perdaAceite(lim, c), avisos = [...m.avisos];
-  if (L.de) avisos.push('A Binance não respondeu agora: preço da última análise.');
+  if (L.de) avisos.push('Sem o preço deste momento: usei o da última análise.');
   if (perda > aceite * 1.02) {
     const max = montantePorRisco(lim, c, a.queda, montante);
     avisos.push(`Se correr mal e saíres ao preço definido, perdes cerca de ${eur(perda)}: mais do que os ${eur(aceite)} que aceitas perder. ${max ? `Para respeitar isso, põe no máximo ${eur(max)}.` : 'Nem a compra mínima respeita esse limite.'}`);
@@ -400,10 +397,8 @@ export async function handle(request, env) {
   const url = new URL(request.url), rota = url.pathname.replace(/^\/api\//, ''), chave = decodificar(request.headers.get('x-chave'));
   if (rota === 'saude') {  // pública e sem dados de ninguém: faz as contas do Hoje para uma conta que não existe
     try {
-      const h = await hoje(env, ''), parado = h.alertas.some(a => a.nivel === 'alta');
-      const L = await livros({ mercados: [{ par: 'BTCEUR', preco: 0 }] }, ['BTCEUR']);
-      const ok = !!h.criterios && !parado && L.p.BTCEUR.bid > 0;
-      return json(ok ? 200 : 503, { ok, analise: h.atualizado, precos_ao_vivo: L.p.BTCEUR.bid > 0 });
+      const h = await hoje(env, '', {}), f = await analise(env, 'fechos:BTCEUR'), ok = !!h.criterios && f['fechos:BTCEUR']?.length > 700;
+      return json(ok ? 200 : 503, { ok, analise: h.atualizado });
     } catch (e) { console.error('saude', e.message); return json(503, { ok: false }); }
   }
   let dono = null;
@@ -412,21 +407,23 @@ export async function handle(request, env) {
     if (chave) await new Promise(r => setTimeout(r, 800));  // adivinhar palavras-passe fica impraticável
     return json(401, { erro: chave ? 'Palavra-passe errada. É a mesma do Bigodds.' : 'Entra com a tua palavra-passe.' });
   }
+  const vivos = lerPrecos(request.headers.get('x-precos'));
   try {
     if (request.method === 'GET') switch (rota) {
-      case 'hoje': return json(200, await hoje(env, dono));
-      case 'plano': return json(200, await estadoPlano(env, dono, await base(env), await ler(env, dono)));
-      case 'mercado': { const [b, nt] = await Promise.all([base(env), env.KV.get('cripto:noticias', 'json')]);
+      case 'pares': return json(200, ((await analise(env, 'base')).base?.mercados || []).map(m => m.par));
+      case 'hoje': return json(200, await hoje(env, dono, vivos));
+      case 'plano': return json(200, await estadoPlano(env, dono, (await analise(env, 'base')).base, await ler(env, dono), vivos));
+      case 'mercado': { const { base: b, noticias: nt } = await analise(env, 'base', 'noticias');
         if (!b) mau('Ainda sem análise: a primeira corre dentro de 30 minutos.', 503);
         return json(200, { atualizado: b.gerado, contexto: b.contexto, mercados: b.mercados.map(({ analise, filtros, ...m }) => m), listagens: (nt?.itens || []).filter(i => i.tema === 'Nova listagem na Binance').slice(0, 8) }); }
-      case 'noticias': { const [nt, e] = await Promise.all([env.KV.get('cripto:noticias', 'json'), ler(env, dono)]); return json(200, novidades(nt, Object.keys(e.c.abertas).map(p => p.slice(0, -3)))); }
-      case 'oportunidades': return json(200, (await env.KV.get('cripto:oportunidades', 'json')) || mau('Ainda sem análise: a primeira corre dentro de 30 minutos.', 503));
-      case 'simular': return json(200, await simular(env, dono, url.searchParams));
+      case 'noticias': { const [a, e] = await Promise.all([analise(env, 'noticias'), ler(env, dono)]); return json(200, novidades(a.noticias, Object.keys(e.c.abertas).map(p => p.slice(0, -3)))); }
+      case 'oportunidades': return json(200, (await analise(env, 'oportunidades')).oportunidades || mau('Ainda sem análise: a primeira corre dentro de 30 minutos.', 503));
+      case 'simular': return json(200, await simular(env, dono, url.searchParams, vivos));
       case 'periodico': {
         const par = url.searchParams.get('par') || '', m = Number(url.searchParams.get('montante')), s = Number(url.searchParams.get('semanas'));
         validarPar(par);
         if (!(m >= 1 && m <= 1000 && Number.isInteger(s) && s >= 4 && s <= 104)) mau('Montante entre 1 € e 1000 € por semana; período entre 4 e 104 semanas.');
-        const f = (await velas(par, s * 7 + 1)).map(v => v[1]);
+        const f = ((await analise(env, 'fechos:' + par))['fechos:' + par] || []).slice(-(s * 7 + 1)).map(v => v[1]);
         if (f.length < s * 7 + 1) mau('Esta moeda não tem histórico suficiente para esse período.');
         return json(200, periodico(f, m, s, (await ler(env, dono)).lim.comissao_pct / 100)); }
       case 'licoes': return json(200, { licoes: LICOES, concluidas: Object.fromEntries((await env.DB.prepare('select id, concluida_em from cripto_licoes where dono=?').bind(dono).all()).results.map(r => [r.id, r.concluida_em])) });

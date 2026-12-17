@@ -15,7 +15,7 @@ def tabelas():
 if __name__ == '__main__':
     from cf import CF
     cf, qs = CF(), tabelas()
-    assert len(qs) == 3, qs
+    assert len(qs) == 4, qs
     for q in qs:
         cf.query(q)
     with open(os.path.join(AQUI, 'wrangler.toml'), 'w', encoding='utf-8') as f:
@@ -27,9 +27,5 @@ compatibility_date = "2025-01-01"
 binding = "DB"
 database_name = "bigodds"
 database_id = "{cf.db}"
-
-[[kv_namespaces]]
-binding = "KV"
-id = "{cf.kv}"
 ''')
     print('Tabelas da Crypto Mentor prontas.')
