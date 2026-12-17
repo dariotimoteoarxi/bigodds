@@ -1,6 +1,6 @@
 // Tarefa do GitHub (de 5 em 5 min à hora do Bigodds ao vivo, de 30 em 30 fora dela): envia os avisos de cada pessoa para o telemóvel.
 // Usa as mesmas contas da app (core.js). Não escreve nos registos o que enviou nem os canais: o repositório é público.
-import { avisosNovos, hoje } from './core.js';
+import { avisosNovos, feitosRobo, hoje, robo } from './core.js';
 
 export async function enviarAviso(canal, a) {
   const r = await fetch('https://ntfy.sh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
@@ -11,12 +11,13 @@ export async function enviarAviso(canal, a) {
 export async function avisar(env, precos, enviar = enviarAviso, agora = Date.now()) {
   const contas = (await env.DB.prepare('select dono, canal, vistos from cripto_avisos where ativo=1 and canal is not null').all()).results;
   const hora = Number(new Date(agora).toLocaleString('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', hourCycle: 'h23' }));
+  const feitos = contas.length ? await feitosRobo(env, agora) : [];
   let enviados = 0, falhas = 0;
   for (const c of contas) try {  // a falha de uma conta não trava as outras
     if (c.vistos == null) {  // acabou de ligar: a mensagem de teste segue pelo mesmo caminho dos avisos
       await enviar(c.canal, { chave: 'teste', titulo: 'Crypto Mentor', texto: 'Está a funcionar: os avisos das tuas moedas vão chegar aqui, com a app fechada.' }); enviados++;
     }
-    const { novos, depois } = avisosNovos(await hoje(env, c.dono, precos), JSON.parse(c.vistos || '{}'), agora, hora);
+    const { novos, depois } = avisosNovos({ ...await hoje(env, c.dono, precos), robo: feitos }, JSON.parse(c.vistos || '{}'), agora, hora);
     for (const a of novos) {
       try { await enviar(c.canal, a); depois[a.chave] = { enviado: agora, ultimo: agora }; enviados++; } catch { falhas++; }  // fica por marcar: tenta na próxima
     }
@@ -48,7 +49,10 @@ async function precosAgora(env) {
 
 if (process.argv[1]?.endsWith('avisar.mjs')) {
   const env = { DB: await d1(process.env.CLOUDFLARE_API_TOKEN, process.env.CLOUDFLARE_ACCOUNT_ID) };
-  const r = await avisar(env, await precosAgora(env));  // sem preços do momento falha à vista, em vez de vigiar com preços velhos
+  const precos = await precosAgora(env);  // sem preços do momento falha à vista, em vez de vigiar com preços velhos
+  try { console.log('robô (dinheiro a fingir):', (await robo(env, precos)).join(', ') || 'nada a fazer'); }
+  catch (e) { console.log('robô falhou:', e.message); process.exitCode = 1; }  // não pode travar os avisos
+  const r = await avisar(env, precos);
   console.log(`avisos da Crypto Mentor: ${r.contas} contas ligadas, ${r.enviados} enviados, ${r.falhas} falhas`);
   if (r.falhas) process.exitCode = 1;
 }

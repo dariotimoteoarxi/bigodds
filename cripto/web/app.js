@@ -304,6 +304,15 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
         <dt>Quanto pôr, no máximo</dt><dd>${s.montante ? eur(s.montante) : '0 €'}</dd><dt>Ganho médio no passado</dt><dd>${eur(s.media_eur)} em ${eur(s.valor)}</dd><dt>Comissões, ida e volta</dt><dd>${eur(s.custo_ida_volta)}</dd></dl>
       ${s.compensa ? '' : '<p class="aviso">Não compensa com a tua comissão: ela come o ganho médio. Só para treino.</p>'}
       <button class="primario" data-treinar="${esc(s.par)}">Comprar a fingir</button> <button class="secundario" data-simular="${esc(s.par)}" data-classe="${s.classe}">Analisar e simular</button></article>`).join('')}
+    <h2>O robô</h2>
+    <p>Um robô segue a estratégia sozinho, dia e noite, com 100 € a fingir em cada conta e preços reais. Não mexe no teu dinheiro nem tem ligação a nenhuma plataforma.</p>
+    ${d.ronda ? `<p class="muted">A trabalhar desde ${dia(d.ronda.desde)}. Última verificação: ${new Date(d.ronda.visto).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}.${Date.now() - Date.parse(d.ronda.visto) > 2 * 36e5 ? ' <span class="aviso">Está parado há mais de 2 horas.</span>' : ''}</p>` : '<p class="muted">A primeira ronda ainda não correu.</p>'}
+    <div class="grelha3">${d.robos.map(r => { const g = r.banca - r.inicial; return `<article class="cartao"><h3>${esc(r.nome)}</h3>
+      <div class="veredicto num">${eur(r.banca)}</div><p class="${cls(g)}">${g >= 0.005 ? `Ganho de ${eur(g)}` : g <= -0.005 ? `Perda de ${eur(-g)}` : 'Sem alteração'}${r.desempenho.vendas ? ` e ${r.desempenho.vendas} vendas feitas` : ', ainda sem vendas'}</p>
+      ${r.experiencia ? '<p class="muted">É uma experiência: na cripto a estratégia reprovou no teste do passado.</p>' : ''}
+      ${r.posicoes.length ? `<dl class="num">${r.posicoes.map(x => `<dt>${nome(x.base, x.nome)}</dt><dd class="${cls(x.resultado_eur)}">${eur(x.valor_liquido ?? x.custo)} (${eur(x.resultado_eur)})</dd>`).join('')}</dl>` : '<p>Não tem nada comprado. Está à espera de um sinal.</p>'}
+      ${r.fechadas.length ? `<details><summary>Últimas vendas</summary><dl class="num">${r.fechadas.map(v => `<dt>${nome(v.base, v.nome)}, ${dia(v.data)}</dt><dd class="${cls(v.resultado)}">${eur(v.resultado)}</dd>`).join('')}</dl></details>` : ''}</article>`; }).join('')}</div>
+    <p class="muted">Pagam 0,2 % por ordem. Só vale a pena pensar em dinheiro real se, depois de pelo menos 3 meses e 30 vendas, o resultado for positivo. Mesmo assim não garante nada.</p>
     <h2>O teu treino</h2>
     ${T.erro_precos ? `<p class="aviso">${esc(T.erro_precos)}</p>` : ''}
     ${T.posicoes.length ? `<table><tr><th>Ativo</th><th class="n">Custo</th><th class="n">Vale agora</th><th class="n">Resultado</th><th class="n">Sai se descer até</th><th></th></tr>
@@ -334,7 +343,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
 
 function desenharAvisos(c) {
   $('#avisos').innerHTML = `<h3>Avisos no telemóvel</h3>
-    <p>${c.ativo ? 'Ligados. Funcionam com a app fechada, mas podem atrasar cerca de 30 minutos ou falhar: põe também a ordem de saída na tua plataforma.' : 'Recebe um aviso quando um ativo teu chegar ao preço de saída, der sinal de saída ou tiver uma notícia grave, e quando aparecer um sinal novo.'}</p>
+    <p>${c.ativo ? 'Ligados. Funcionam com a app fechada, mas podem atrasar cerca de 30 minutos ou falhar: põe também a ordem de saída na tua plataforma.' : 'Recebe um aviso quando um ativo teu chegar ao preço de saída, der sinal de saída ou tiver uma notícia grave, quando aparecer um sinal novo e quando o robô comprar ou vender a fingir.'}</p>
     ${c.ativo && c.do_bigodds ? '<p class="muted">Chegam pelo mesmo canal do Bigodds: não precisas de configurar nada.</p>' : ''}
     ${c.ativo && !c.do_bigodds ? `<ol><li>Instala a app <strong>ntfy</strong> (Play Store ou App Store).</li><li>Na app, toca em <strong>+</strong> e escreve este canal: <strong class="canal">${esc(c.canal)}</strong></li></ol>` : ''}
     ${c.ativo ? '<p class="muted">O nome do canal é secreto: quem o souber vê os avisos, que referem os teus ativos e preços de saída, mas nunca quanto tens. Passam pelo serviço ntfy.sh.</p>' : ''}

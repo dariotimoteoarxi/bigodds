@@ -2,10 +2,12 @@
 // Abre http://localhost:8913 e entra com a palavra-passe  segredo-de-teste
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { handle } from './core.js';
+import { handle, robo } from './core.js';
 import { falsa } from './falsa-cloudflare.mjs';
 
 const aqui = new URL('.', import.meta.url), env = falsa(JSON.parse(await readFile(new URL('ensaio.json', aqui))));
+const livro = await (await fetch('https://data-api.binance.vision/api/v3/ticker/bookTicker')).json();
+console.log('robô:', (await robo(env, Object.fromEntries(livro.map(x => [x.symbol, { bid: Number(x.bidPrice), ask: Number(x.askPrice) }])))).join(', ') || 'nada a fazer');
 const TIPOS = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', png: 'image/png', webmanifest: 'application/manifest+json' };
 const csp = /Content-Security-Policy: (.*)/.exec(await readFile(new URL('web/_headers', aqui), 'utf8'))[1];
 createServer(async (q, r) => {

@@ -86,7 +86,11 @@ Só se usa `data-api.binance.vision` (dados públicos Spot), que não aceita ord
 - Código com ponto (`NVDA.EUR`) é da bolsa; sem ponto (`BTCEUR`) é cripto. A comissão da bolsa é um valor fixo por ordem.
 - Só há uma estratégia: compra quando o fecho passa o máximo de 20 dias acima da média de 200; sai no mínimo de 10 dias ou no
   preço de saída. `bolsa.avaliar()` repete o teste em cada análise. Uma classe só dá sinais se ganhar nas duas metades do histórico.
-- A conta de treino é outro dono na mesma tabela (`<nome> #treino`): nunca entra no plano, no diário nem no IRS.
+- **Robôs** (`robo()` em `core.js`, chamado por `avisar.mjs` em cada ronda): compram e vendem sozinhos com 100 € a fingir, um em ações
+  e fundos, outro em cripto (experiência, porque ali a estratégia reprovou). Pagam 0,2 % por ordem. Não há ligação a nenhuma plataforma.
+  É a fase de «ambiente simulado» do modo automático, que continua por implementar e desativado. Critério mínimo, fixado a 17/12/2026, antes
+  de se discutir dinheiro real: 3 meses, 30 vendas e resultado positivo.
+- A conta de treino é outro dono na mesma tabela (`<nome> #treino`): nunca entra no plano, no diário nem no IRS. Os robôs usam `#robo bolsa` e `#robo cripto`.
 
 ## Limitações
 

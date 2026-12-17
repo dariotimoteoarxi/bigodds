@@ -158,6 +158,27 @@ h = (await call('hoje')).j; assert.ok(h.alertas.some(a => a.chave === 'minimo10:
 const irsDe = venda => C.csvIrs([op('compra', 1, 10, '2016-03-01T10:00:00', { par: 'NVDA.EUR' }), op('venda', 1, 30, venda, { par: 'NVDA.EUR' })]).split('\r\n')[1];
 assert.match(irsDe('2018-03-01T10:00:00'), /englobamento\)$/); assert.match(irsDe('2018-03-02T10:00:00'), /10 %/); assert.match(irsDe('2021-03-01T10:00:00'), /20 %/); assert.match(irsDe('2024-03-01T10:00:00'), /30 %/);
 
+// --- robô: só dinheiro a fingir, uma compra por sinal, saída pelas regras ---
+const dd = n => lisboaDia(n), lisboaDia = n => new Date(Date.parse(agora.slice(0, 10)) - n * 864e5).toISOString().slice(0, 10), meio = Date.parse(dd(0) + 'T11:00:00Z');
+const sinal = { sinal: true, sair: false, maximo20: 98, minimo10: 92, dia: dd(1) }, fresca2 = { dia: dd(0), visto_em: new Date(meio - 6e5).toISOString() };
+const btcSinal = moeda('BTC', { analise: { ...analise, queda: 0.1, trading: sinal } });
+const mundo = (ms, trading) => { const e = bolsa(ms, trading); e.DB.s.prepare("update cripto_analise set valor=? where chave='base'").run(JSON.stringify({ ...BASE, mercados: [btcSinal, ...ms], trading })); return e; };
+const muda = (ms, trading = { acoes: T, etf: T }) => env.DB.s.prepare("update cripto_analise set valor=? where chave='base'").run(JSON.stringify({ ...BASE, mercados: ms, trading }));
+const N = a => acao('NVDA', fresca2, { trading: sinal, ...a }), PV = { BTCEUR: { bid: 10, ask: 10 } };
+env = mundo([N(), acao('PARADA', { dia: dd(1) }, { trading: sinal }), acao('OURO', { ...fresca2, classe: 'materias' }, { trading: sinal })], { acoes: T, etf: { ...T, aprovada: false }, materias: { ...T, aprovada: false } });
+assert.deepEqual((await call('trading')).j.robos, []);  // antes da primeira ronda
+assert.deepEqual(await C.robo(env, PV, meio), ['comprar NVDA.EUR', 'comprar BTCEUR']);  // preço de ontem e classe reprovada não contam
+assert.deepEqual(await C.robo(env, PV, meio), []);
+vivos = { BTCEUR: [10, 10] }; let rb = (await call('trading')).j; assert.equal(rb.robos.length, 2); assert.equal(rb.robos[0].posicoes[0].par, 'NVDA.EUR'); assert.ok(rb.robos[0].banca > 99.8 && rb.robos[0].banca < 100); assert.equal(rb.treino.posicoes.length, 0); assert.equal((await call('plano')).j.historico.length, 0);
+muda([N({ trading: { ...sinal, sair: true } }), btcSinal]); assert.deepEqual(await C.robo(env, PV, meio), []);  // o fecho de ontem é anterior à compra: não conta
+assert.deepEqual(await C.robo(env, {}, meio), []); assert.deepEqual(await C.robo(env, { BTCEUR: { bid: 8.9, ask: 9 } }, Date.parse(dd(0) + 'T03:00:00Z')), ['vender BTCEUR']);  // preço de saída, também de noite
+assert.deepEqual(await C.robo(env, PV, meio), []);  // não volta a comprar com o mesmo sinal
+muda([acao('NVDA', { ...fresca2, preco: 85 }, { trading: { ...sinal, sinal: false } }), btcSinal]); assert.deepEqual(await C.robo(env, PV, Date.parse(dd(0) + 'T20:00:00Z')), []);  // bolsa fechada
+assert.deepEqual(await C.robo(env, PV, meio), ['vender NVDA.EUR']);
+const feitos = await C.feitosRobo(env); assert.equal(feitos.length, 4); assert.ok(feitos.every(x => x.texto.startsWith('A fingir'))); assert.match(feitos.map(x => x.texto).join(), /vendeu BTC: perda de/);
+muda(Array.from({ length: 9 }, (_, i) => acao('A' + i, fresca2, { trading: sinal }))); await C.robo(env, PV, meio); rb = (await call('trading')).j.robos[0]; assert.ok(rb.posicoes.length >= 2 && rb.posicoes.length <= 3, String(rb.posicoes.length));  // respeita o máximo investido
+env.DB.s.prepare("update cripto_analise set valor=? where chave='base'").run(JSON.stringify({ ...BASE, gerado: '2026-01-01T00:00:00Z' })); assert.deepEqual(await C.robo(env, PV, meio), []);
+
 // --- avisos no telemóvel ---
 const DIA = 864e5, as = (dia, hora) => Date.parse(`2026-12-${dia}T${hora}:00Z`);  // no inverno, Lisboa = UTC
 const fresca = () => falsa(DADOS, { 'ntfy:Dário': { ativo: true, topic: 'bigodds-abc' }, 'ntfy:Ana': { ativo: false, topic: 'bigodds-xyz' } });
@@ -186,10 +207,11 @@ assert.equal((await ronda(12, as(25, '10:00')))[1], 'regras:SOL');  // situaçã
 env.DB.s.exec("update cripto_avisos set ativo=1 where dono='Ana'"); env.DB.s.exec("insert into cripto_decisoes(dono,data,tipo,par,quantidade,preco,comissao_eur) values('Ana','2026-12-01T10:00:00','venda','BTCEUR',1,1,0)");
 assert.equal((await ronda(8.9, as(26, '10:00')))[1], 'saida:BTC,teste');  assert.equal((await avisar(env, P(12), enviar, as(26, '10:05'))).falhas, 1);  // conta com dados estragados não trava a outra
 await call('avisos', { ativo: false }); env.DB.s.exec("update cripto_avisos set ativo=0"); assert.equal((await ronda(5, as(28, '10:00')))[0].contas, 0);
+assert.equal(C.avisosNovos({ alertas: [], bloqueios: [], robo: feitos }, {}, as(17, '12:00'), 12).novos.length, 4); assert.equal(C.avisosNovos({ alertas: [], bloqueios: [], robo: feitos }, {}, as(17, '23:00'), 23).novos.length, 0);
 let pedido; globalThis.fetch = async (u, o) => { pedido = [u, JSON.parse(o.body)]; return new Response('', { status: 429 }); };
 await assert.rejects(enviarAviso('c', { titulo: 'T', texto: 'x', urgente: true }), /429/); assert.equal(pedido[0], 'https://ntfy.sh'); assert.equal(pedido[1].priority, 5);
 
 // O código do servidor não faz pedidos a ninguém; o do telemóvel só lê preços públicos, sem chaves
-const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.ok(!/fetch\(|X-MBX|signature|\/order/.test(codigo));
+const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.ok(!/fetch\(|X-MBX|signature|\/order/.test(codigo)); const av2 = readFileSync(new URL('avisar.mjs', import.meta.url), 'utf8'); assert.ok(!/X-MBX|signature|\/order|apiKey/i.test(av2)); assert.equal(av2.match(/https:\/\/[\w.-]+/g).filter(u => !/^https:\/\/(ntfy\.sh|api\.cloudflare\.com|data-api\.binance\.vision|crypto-mentor\.pages\.dev)$/.test(u)).length, 0);
 const app = readFileSync(new URL('web/app.js', import.meta.url), 'utf8'); assert.deepEqual([...new Set(app.match(/https:\/\/[\w.-]+[\w\/]*/g))], ['https://data-api.binance.vision/api/v3/ticker/bookTicker']); assert.ok(!/X-MBX|signature|\/order/.test(app));
 console.log('core: tudo certo');

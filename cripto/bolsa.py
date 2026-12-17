@@ -106,6 +106,13 @@ def rutura(fechos, i):
     return fechos[i] > max(fechos[i - 20:i]) and fechos[i] > criterios.media(fechos, i, 200)
 
 
+def trading(v, fim, serve=True):
+    """Sinal de entrada e de saída no último dia fechado. v: [(dia, fecho)]."""
+    xs = [f for _, f in v]
+    return {'sinal': serve and rutura(xs, fim), 'sair': xs[fim] < min(xs[fim - 10:fim]), 'maximo20': max(xs[fim - 20:fim]),
+            'minimo10': min(xs[fim - 9:fim + 1]), 'dia': v[fim][0]}
+
+
 def operacoes(fechos, ini, fim, custo, semana=SEMANA):
     """Resultado de cada operação da rutura entre ini e fim. Sinal num fecho, execução no fecho seguinte."""
     soma = [0.0, *accumulate(fechos)]
@@ -182,8 +189,7 @@ def mercados(agora, antes=()):
                 'queda': criterios.queda_forte(xs, fim, SEMANA), 'media50': criterios.media(xs, fim, 50), 'fecho': xs[fim],
                 'pior7': min(janela[i + SEMANA] / janela[i] - 1 for i in range(len(janela) - SEMANA)),
                 'guardar': {'anos': round(anos, 1), 'resultado': xs[-1] / xs[0] - 1, 'por_ano': (xs[-1] / xs[0]) ** (1 / anos) - 1, 'pior_queda': pior},
-                'trading': {'sinal': grau != 'baixo' and abs(var) <= SALTO and rutura(xs, fim), 'sair': xs[fim] < min(xs[fim - 10:fim]),
-                            'maximo20': max(xs[fim - 20:fim]), 'minimo10': min(xs[fim - 9:fim + 1]), 'dia': v[fim][0]}}})
+                'trading': trading(v, fim, grau != 'baixo' and abs(var) <= SALTO)}})
     # Os de risco baixo ficam de fora: mexem-se tão pouco que nunca cobrem a comissão.
     testes = {c: avaliar([[f for _, f in series[a[2]]] for a in ATIVOS if a[1] == c and a[2] in series and risco([f for _, f in series[a[2]]]) != 'baixo']) for c in ('acoes', 'etf', 'materias')}
     return out, fechos, testes

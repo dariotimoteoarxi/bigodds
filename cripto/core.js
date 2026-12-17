@@ -26,6 +26,10 @@ export const MODOS = {
   automatico: { nome: 'Automático', descricao: 'Estratégias documentadas a correr dentro de limites. Desativado por defeito.' },
 };
 const TREINO = ' #treino';  // a conta de treino é outro dono: nunca se mistura com o plano real
+// Robôs: compram e vendem sozinhos, só com dinheiro a fingir, na mesma tabela e com donos próprios. Pagam 0,2 % por ordem, como no teste do histórico
+// (na bolsa a comissão é fixa: 0,04 € em 20 €). O da cripto é uma experiência: ali a estratégia reprovou no teste.
+const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes', 'etf'], so_aprovadas: true }, { dono: '#robo cripto', nome: 'Cripto', classes: ['cripto'], so_aprovadas: false }];
+const LIM_ROBO = { ...LIMITES, max_operacoes_semana: 10, comissao_pct: 0.2, comissao_bolsa_eur: 0.04 };
 const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
 const MINIMO_ORDEM = 5, DIAS = 864e5, HORAS_VALIDA = 12;
 
@@ -199,7 +203,7 @@ async function ler(env, dono) {
     env.DB.prepare('select * from cripto_decisoes where dono=? order by data, id').bind(dono).all(),
     env.DB.prepare('select chave, valor from cripto_config where dono=?').bind(dono.replace(TREINO, '')).all()]);  // o treino usa os teus limites
   const todas = d.results, decs = todas.filter(x => !x.anulada), agora = lisboa(Date.now());
-  const lim = { ...LIMITES, ...Object.fromEntries(l.results.map(x => [x.chave, x.valor])) };
+  const lim = dono.startsWith('#robo') ? LIM_ROBO : { ...LIMITES, ...Object.fromEntries(l.results.map(x => [x.chave, x.valor])) };
   return { todas, decs, lim, agora, c: carteira(decs, agora), versao: todas.length + todas.filter(x => x.anulada).length };
 }
 function novidades(n, meus) {
@@ -244,7 +248,7 @@ export function alertas(p, b, n) {
     if (x.preco_atual && x.stop && x.preco_atual <= x.stop) poe('alta', `${nome}: o preço (${eur(x.preco_atual)}) chegou ao preço a que decidiste sair (${eur(x.stop)}). Revê a posição como planeaste.`, 'saida:' + nome);
     else if (x.preco_atual && x.stop && x.preco_atual <= x.stop * 1.03) poe('media', `${nome}: está a menos de 3 % do preço a que decidiste sair (${eur(x.stop)}).`, 'perto:' + nome);
     if (eCripto(x.par) && a?.media50 && a.fecho < a.media50) poe('media', `${nome}: fechou abaixo do preço médio dos últimos 50 dias. Nas regras da app, isto é sinal de saída.`, 'media50:' + nome);
-    if (a?.trading?.sair && x.stop) poe('media', `${nome}: fechou abaixo do mínimo dos 10 dias anteriores. Se compraste para trading, é sinal de saída.`, 'minimo10:' + nome);
+    if (!eCripto(x.par) && a?.trading?.sair && x.stop) poe('media', `${nome}: fechou abaixo do mínimo dos 10 dias anteriores. Se compraste para trading, é sinal de saída.`, 'minimo10:' + nome);
     if (m?.analise?.guardar && Math.abs(m.var24h) > 0.35) poe('media', `${nome}: o preço mudou muito de um dia para o outro. Pode ser um desdobramento de ações: confirma na corretora.`, 'salto:' + nome);
     if (!x.stop) poe('media', `${nome}: não definiste a que preço sais se correr mal.`);
     if (m?.delisting || eCripto(x.par) && n.itens.some(i => i.tema === 'Delisting na Binance' && i.teus_ativos.includes(nome))) poe('alta', `A Binance anunciou a saída de ${nome}. Revê a posição antes da data indicada.`, 'delisting:' + nome);
@@ -300,18 +304,26 @@ function sinaisTrading(b, lim, c) {
              montante, compensa: custo / valor <= CUSTO_TRADING, custo_ida_volta: r2(2 * custo), media_eur: r2(valor * t[m.classe].media), valor };
   }) };
 }
+// Motivo para sair de uma posição de trading. Só contam dias fechados depois da compra.
+function motivoSaida(x, preco, t) {
+  if (x.stop && preco > 0 && preco <= x.stop) return 'Chegou ao preço de saída.';
+  return t?.sair && t.dia >= x.desde.slice(0, 10) ? 'Fechou abaixo do mínimo de 10 dias: sinal de saída.' : null;
+}
+async function contaFingida(env, dono, b, vivos) {
+  const e = await ler(env, dono), p = await estadoPlano(env, dono, b, e, vivos), f = Object.fromEntries((b?.mercados || []).map(m => [m.par, m]));
+  return { banca: r2(p.capital.disponivel + soma(p.posicoes.map(x => x.valor_liquido ?? x.custo))), inicial: p.capital.inicial, disponivel: p.capital.disponivel, desempenho: p.desempenho, erro_precos: p.erro_precos,
+    posicoes: p.posicoes.map(x => ({ ...x, base: sigla(x.par), sair: motivoSaida(x, x.preco_atual, f[x.par]?.analise.trading) })),
+    fechadas: e.c.vendas.slice(-10).toReversed().map(v => ({ data: v.data, base: sigla(v.par), nome: f[v.par]?.nome, resultado: r2(v.resultado) })) };
+}
 async function trading(env, dono, vivos) {
-  const { base: b } = await analise(env, 'base'), e = await ler(env, dono), et = await ler(env, dono + TREINO), p = await estadoPlano(env, dono + TREINO, b, et, vivos);
-  const investido = soma(p.posicoes.map(x => x.valor_liquido ?? x.custo)), f = Object.fromEntries((b?.mercados || []).map(m => [m.par, m]));
-  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null,
-    treino: { banca: r2(p.capital.disponivel + investido), inicial: p.capital.inicial, disponivel: p.capital.disponivel, desempenho: p.desempenho, erro_precos: p.erro_precos,
-      posicoes: p.posicoes.map(x => ({ ...x, base: sigla(x.par), nome: f[x.par]?.nome, sair: x.stop && x.preco_atual <= x.stop ? 'Chegou ao teu preço de saída.' : f[x.par]?.analise.trading?.sair ? 'Fechou abaixo do mínimo de 10 dias: sinal de saída.' : null })),
-      fechadas: et.c.vendas.slice(-10).toReversed().map(v => ({ data: v.data, base: sigla(v.par), resultado: r2(v.resultado) })) },
+  const { base: b, robo: ronda } = await analise(env, 'base', 'robo'), e = await ler(env, dono);
+  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null, treino: await contaFingida(env, dono + TREINO, b, vivos),
+    robos: ronda ? await Promise.all(ROBOS.map(async r => ({ nome: r.nome, experiencia: !r.so_aprovadas, ...await contaFingida(env, r.dono, b, vivos) }))) : [], ronda,
     ativos: (b?.mercados || []).filter(m => !m.velho && !m.delisting && m.analise.queda).map(m => ({ par: m.par, base: m.base, nome: m.nome, classe: m.classe || 'cripto' })) };
 }
 // Compra ou vende a fingir ao preço do momento. Passa pelas mesmas validações do plano real, noutra conta.
-async function treinar(env, dono, d, vivos) {
-  const conta = dono + TREINO, par = String(d.par ?? '').toUpperCase();
+async function treinar(env, conta, d, vivos, porque = 'Treino') {
+  const par = String(d.par ?? '').toUpperCase();
   if (d.acao === 'recomecar') { await env.DB.prepare('delete from cripto_decisoes where dono=?').bind(conta).run(); return { ok: true }; }
   if (!['comprar', 'vender'].includes(d.acao)) mau('Diz se queres comprar ou vender.');
   validarPar(par);
@@ -319,13 +331,51 @@ async function treinar(env, dono, d, vivos) {
   if (!m || !l || b.velha) mau('Sem preço atual para este ativo. Tenta daqui a pouco.');
   if (d.acao === 'vender') {
     const p = c.abertas[par] || mau('Não tens este ativo no treino.');
-    return registar(env, conta, { tipo: 'venda', par, quantidade: p.quantidade, preco: l.bid, comissao_eur: comissao(lim, par, p.quantidade * l.bid), justificacao: 'Treino' });
+    return registar(env, conta, { tipo: 'venda', par, quantidade: p.quantidade, preco: l.bid, comissao_eur: comissao(lim, par, p.quantidade * l.bid), justificacao: porque });
   }
   const montante = numero(d.montante, 'o montante'), taxa = comissao(lim, par, montante), livre = lim.capital_inicial + c.realizado - c.investido;
   if (!(montante >= 1)) mau('O mínimo é 1 €.');
   if (montante > livre + 1e-9) mau(`No treino só tens ${eur(livre)} por investir.`);
   if (taxa >= montante) mau('A comissão levava o dinheiro todo. Muda-a em Plano, se a tua corretora cobrar menos.');
-  return registar(env, conta, { tipo: 'compra', par, quantidade: (montante - taxa) / l.ask, preco: l.ask, comissao_eur: taxa, stop: m.analise.queda ? l.ask * (1 - m.analise.queda) : null, justificacao: 'Treino' });
+  return registar(env, conta, { tipo: 'compra', par, quantidade: (montante - taxa) / l.ask, preco: l.ask, comissao_eur: taxa, stop: m.analise.queda ? l.ask * (1 - m.analise.queda) : null, justificacao: porque });
+}
+
+// Uma ronda dos robôs, chamada pelo GitHub (avisar.mjs). Só negoceia com preços frescos: cripto com o preço do momento, bolsa durante a sessão.
+export async function robo(env, vivos, agora = Date.now()) {
+  const { base: b, robo: antes } = await analise(env, 'base', 'robo'), feitas = [], hora = lisboa(agora), t = b?.trading || {};
+  if (!b || b.velha) return feitas;
+  const fresco = m => eCripto(m.par) ? vivos[m.par]?.bid > 0 && vivos[m.par].ask > 0 : m.dia === hora.slice(0, 10) && hora.slice(11, 16) >= '08:15' && hora.slice(11, 16) < '16:30' && agora - Date.parse(m.visto_em) < 36e5;
+  for (const r of ROBOS) {
+    const ms = b.mercados.filter(m => r.classes.includes(m.classe || 'cripto') && fresco(m));
+    const negociar = async (m, d, porque) => { await treinar(env, r.dono, { ...d, par: m.par }, vivos, porque); feitas.push(d.acao + ' ' + m.par); };
+    let e = await ler(env, r.dono);
+    for (const m of ms) {
+      const x = e.c.abertas[m.par], porque = x && motivoSaida(x, eCripto(m.par) ? vivos[m.par].bid : m.preco, m.analise.trading);
+      if (porque) await negociar(m, { acao: 'vender' }, porque);
+    }
+    for (const m of ms) {
+      const s = m.analise.trading;
+      if (!s?.sinal || m.delisting || (r.so_aprovadas && !t[m.classe]?.aprovada)) continue;
+      e = await ler(env, r.dono);
+      if (e.c.abertas[m.par] || e.decs.some(d => d.par === m.par && d.data.slice(0, 10) > s.dia)) continue;  // cada sinal só serve uma vez
+      const montante = verificarLimites(e.lim, e.c, 0).length ? 0 : montantePorRisco(e.lim, e.c, m.analise.queda, m.par);
+      if (montante) await negociar(m, { acao: 'comprar', montante }, 'Fechou acima do máximo de 20 dias.');
+    }
+  }
+  await env.DB.prepare('insert or replace into cripto_analise(chave, valor) values(?,?)').bind('robo', JSON.stringify({ desde: antes?.desde || hora.slice(0, 10), visto: new Date(agora).toISOString() })).run();
+  return feitas;
+}
+// O que os robôs fizeram nos últimos 2 dias, para os avisos.
+export async function feitosRobo(env, agora = Date.now()) {
+  const desde = lisboa(agora - 2 * DIAS), out = [];
+  for (const r of ROBOS) {
+    const { decs, c } = await ler(env, r.dono);
+    for (const d of decs.filter(x => x.data >= desde)) {
+      const v = d.tipo === 'venda' && c.vendas.find(x => x.par === d.par && x.data === d.data);
+      out.push({ chave: 'robo:' + d.id, titulo: 'Crypto Mentor: robô', texto: `A fingir, o robô ${v ? `vendeu ${sigla(d.par)}: ${v.resultado < 0 ? 'perda' : 'ganho'} de ${eur(Math.abs(r2(v.resultado)))}.` : `comprou ${eur(r2(d.quantidade * d.preco))} de ${sigla(d.par)}.`} ${d.justificacao} Não é um conselho para fazeres igual.` });
+    }
+  }
+  return out;
 }
 
 // ---------- avisos no telemóvel (ntfy.sh, como no Bigodds) ----------
@@ -337,7 +387,8 @@ export function avisosNovos(h, vistos, agora, hora) {
   const lista = h.alertas.filter(a => a.chave).map(a => ({ ...a, urgente: urgente(a), titulo: urgente(a) ? 'Crypto Mentor: urgente' : 'Crypto Mentor' }));
   if (h.criterios && !h.bloqueios.length) for (const a of h.criterios.ativos.filter(a => a.estado === 'cumpre' && a.montante))
     lista.push({ chave: 'regras:' + a.base, titulo: 'Crypto Mentor', texto: `${a.base} passou a cumprir as regras. Não garante ganho: vê na app o risco e quanto pôr, no máximo, antes de decidir.` });
-  for (const s of h.sinais || []) lista.push({ chave: 'trading:' + s.base, titulo: 'Crypto Mentor: trading', texto: `${s.nome}: sinal de compra de curto prazo. Sai se descer até ${eur(s.stop)}. Na maioria das vezes estes sinais perdem um pouco: vê na app antes de decidir.` });
+  for (const s of h.sinais || []) lista.push({ chave: 'trading:' + s.base, titulo: 'Crypto Mentor: trading', texto: `${s.nome || s.base}: sinal de compra de curto prazo. Sai se descer até ${eur(s.stop)}. Na maioria das vezes estes sinais perdem um pouco: vê na app antes de decidir.` });
+  lista.push(...(h.robo || []));
   const novos = [], depois = Object.fromEntries(Object.entries(vistos).filter(([, v]) => agora - v.ultimo < 3 * DIAS));  // volta a avisar se a situação desaparecer 3 dias
   for (const a of lista) {
     const v = depois[a.chave];
@@ -551,7 +602,7 @@ export async function handle(request, env) {
     switch (rota) {
       case 'decisoes': return json(200, await registar(env, dono, d));
       case 'decisoes/anular': return json(200, await anular(env, dono, d));
-      case 'treino': return json(200, await treinar(env, dono, d, vivos));
+      case 'treino': return json(200, await treinar(env, dono + TREINO, d, vivos));
       case 'avisos': return json(200, await avisos(env, dono, d));
       case 'limites': return json(200, await guardarLimites(env, dono, d));
       case 'licoes':
