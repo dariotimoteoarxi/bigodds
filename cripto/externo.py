@@ -15,6 +15,9 @@ ANFITRIOES = {
     'www.binance.com',          # anúncios: listagens, delistings, manutenção
     'cointelegraph.com', 'www.theblock.co', 'decrypt.co',  # notícias do setor
     'www.esma.europa.eu',       # regulador europeu (MiCA)
+    'query1.finance.yahoo.com',  # preços de ações, ETF e matérias-primas (não oficial)
+    'eco.sapo.pt', 'www.jornaldenegocios.pt',  # economia e bolsa, em português
+    'www.ecb.europa.eu', 'www.federalreserve.gov',  # decisões de juros
 }
 _cache, _lock = {}, threading.Lock()
 

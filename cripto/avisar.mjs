@@ -40,7 +40,7 @@ async function d1(token, conta) {
   return { prepare: sql => stmt(sql) };
 }
 async function precosAgora(env) {
-  const b = await env.DB.prepare("select valor from cripto_analise where chave='base'").first(), pares = JSON.parse(b.valor).mercados.map(m => m.par);
+  const b = await env.DB.prepare("select valor from cripto_analise where chave='base'").first(), pares = JSON.parse(b.valor).mercados.map(m => m.par).filter(p => !p.includes('.'));  // a bolsa não está na Binance
   const r = await fetch('https://data-api.binance.vision/api/v3/ticker/bookTicker?symbols=' + encodeURIComponent(JSON.stringify(pares)), { signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error('Binance ' + r.status);
   return Object.fromEntries((await r.json()).map(x => [x.symbol, { bid: Number(x.bidPrice), ask: Number(x.askPrice) }]));

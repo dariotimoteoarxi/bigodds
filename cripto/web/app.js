@@ -1,17 +1,19 @@
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = (v, min, max = min) => Number(v).toLocaleString('pt-PT', {minimumFractionDigits: min, maximumFractionDigits: max});
-const eur = (v, d = 2) => v == null ? '—' : num(Math.abs(v) < 0.5 * 10 ** -d ? 0 : v, d) + ' €';
-const preco = v => v == null ? '—' : v < 0.01 ? num(v, 2, 8) + ' €' : eur(v, v < 1 ? 4 : 2);
+const eur = (v, d = 2) => v == null ? '—' : num(Math.abs(v) < 0.5 * 10 ** -d ? 0 : v, d) + ' €';
+const preco = v => v == null ? '—' : v < 0.01 ? num(v, 2, 8) + ' €' : eur(v, v < 1 ? 4 : 2);
 const qtd = v => num(v, 0, 8);
-const pct = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : '') + num(v * 100, d) + ' %';
+const pct = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : '') + num(v * 100, d) + ' %';
 const cls = v => v > 0.004 ? 'ganho' : v < -0.004 ? 'perda' : '';
 const lista = xs => xs.length ? '<ul>' + xs.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p class="muted">Nada a assinalar.</p>';
 const fontes = fs => `<p class="fontes">Fontes: ${fs.map(f => `${esc(f.fonte)}, ${new Date(f.obtido_em).toLocaleString('pt-PT')}`).join('; ')}</p>`;
 // «42.406» é ambíguo (milhares ou decimais?): devolve NaN e o ecrã pede para corrigir.
 const lerNum = t => { t = String(t).trim(); return !t || /^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t) ? NaN : Number(t.replace(',', '.')); };
 const NOMES = {BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', BNB: 'BNB', DOGE: 'Dogecoin', LTC: 'Litecoin', TRX: 'Tron', LINK: 'Chainlink', DOT: 'Polkadot', AVAX: 'Avalanche', SUI: 'Sui', XLM: 'Stellar', NEAR: 'Near', BCH: 'Bitcoin Cash', SHIB: 'Shiba Inu'};
-const nome = b => NOMES[b] ? `${NOMES[b]} <span class="muted">${esc(b)}</span>` : esc(b);
+const CLASSES = {cripto: 'Cripto', etf: 'Fundos (ETF)', acoes: 'Ações', materias: 'Ouro e matérias-primas'};
+const sigla = par => par.replace(/\.?EUR$/, '');
+const nome = (b, n) => n ? `${esc(n)} <span class="muted">${esc(b)}</span>` : NOMES[b] ? `${NOMES[b]} <span class="muted">${esc(b)}</span>` : esc(b);
 let simAnexada = null;
 
 // A palavra-passe fica só neste aparelho (a mesma do Bigodds). Vai codificada porque os cabeçalhos não aceitam acentos.
@@ -36,8 +38,8 @@ async function precosAgora() {
   } catch { return ''; }  // sem eles a app usa os da última análise e avisa
 }
 async function api(url, body) {
-  const r = await pedir(url, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}
-    : {headers: /^\/api\/(hoje|plano|simular)/.test(url) ? {'x-precos': await precosAgora()} : {}});
+  const r = await pedir(url, body ? {method: 'POST', headers: {'Content-Type': 'application/json', ...(url === '/api/treino' ? {'x-precos': await precosAgora()} : {})}, body: JSON.stringify(body)}
+    : {headers: /^\/api\/(hoje|plano|simular|trading)/.test(url) ? {'x-precos': await precosAgora()} : {}});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erro || 'O servidor não respondeu como esperado.');
   return j;
@@ -62,7 +64,7 @@ function rotularTabelas() {
   });
 }
 
-const VISTAS = {hoje: () => carregarHoje(), mercado: () => carregarMercado(), oportunidades: () => carregarOport(), plano: () => carregarPlano(), registar: () => prepararRegisto(), aprender: () => carregarLicoes()};
+const VISTAS = {hoje: () => carregarHoje(), mercado: () => carregarMercado(), oportunidades: () => carregarOport(), trading: () => carregarTrading(), plano: () => carregarPlano(), registar: () => prepararRegisto(), aprender: () => carregarLicoes()};
 function mostrar(vista, empurrar = true) {
   if (!VISTAS[vista]) vista = 'hoje';
   document.querySelectorAll('.vista').forEach(s => s.hidden = s.id !== vista);
@@ -133,13 +135,28 @@ function ativoHtml(a, K) {
       <button class="secundario" data-simular="${esc(a.par)}" data-montante="${a.montante_se_cumprisse || ''}">Analisar e simular</button>` : ''}</details>`;
 }
 
+const RISCOS = {baixo: 'Risco baixo', medio: 'Risco médio', alto: 'Risco alto'};
+const guardarTexto = g => `Comprar e guardar durante ${num(g.anos, 0)} anos teria dado <span class="${cls(g.resultado)}">${pct(g.resultado, 0)}</span> (${pct(g.por_ano)} por ano), sem contar dividendos. Pelo caminho chegou a cair ${pct(-g.pior_queda, 0).replace('+', '')}.`;
+// Ações, fundos e matérias-primas: sem «passa nas regras», porque nenhuma regra de longo prazo bateu guardar no teste.
+function bolsaHtml(a) {
+  if (!a.guardar) return `<details class="ativo"><summary><span class="ativo-nome">${nome(a.base, a.nome)}</span><span class="num">${preco(a.preco)}</span><span class="estado evitar">Sem dados</span></summary>${lista(a.motivos)}</details>`;
+  return `<details class="ativo"><summary>
+      <span class="ativo-nome">${nome(a.base, a.nome)}</span><span class="num">${preco(a.preco)} <span class="${cls(a.var24h)}">${pct(a.var24h)}</span></span>
+      <span class="estado ${a.risco === 'alto' ? 'evitar' : a.risco === 'medio' ? 'atencao' : 'cumpre'}">${RISCOS[a.risco]}</span></summary>
+    ${a.motivos.length ? `<p>${a.motivos.map(esc).join(' ')}</p>` : ''}
+    <p>${guardarTexto(a.guardar)} O passado não garante o futuro.</p>
+    <dl class="num"><dt>Quanto pôr, no máximo</dt><dd>${a.montante ? eur(a.montante) : '0 €'}</dd><dt>Vende se descer até</dt><dd>${preco(a.stop)}</dd><dt>Código ISIN</dt><dd>${esc(a.isin)}</dd><dt>Preço de</dt><dd>${dia(a.dia)}</dd></dl>
+    ${!a.montante && a.comissao ? `<p class="aviso">Com ${eur(a.comissao)} de comissão por ordem, uma compra pequena não compensa. Se a tua corretora cobra menos, muda isso em Plano, Alterar limites.</p>` : ''}
+    <button class="secundario" data-simular="${esc(a.par)}" data-classe="${a.classe}" data-montante="${a.montante || ''}">Analisar e simular</button></details>`;
+}
+
 const carregarHoje = () => carregar('#hoje-corpo', async el => {
   const h = await api('/api/hoje'), B = h.banca, K = h.criterios, dif = B.atual - B.inicial;
-  const por = e => (K?.ativos || []).filter(a => a.estado === e), ok = por('cumpre'), esp = por('esperar');
+  const moedas = (K?.ativos || []).filter(a => a.classe === 'cripto'), por = e => moedas.filter(a => a.estado === e), ok = por('cumpre'), esp = por('esperar');
   const [titulo, texto] = !K ? ['Sem preços agora', 'A fonte de preços não respondeu. Não decidas nada sem preços atuais e tenta daqui a pouco.']
     : h.bloqueios.length ? ['Pausa nas compras', h.bloqueios.join(' ')]
     : ok.length ? [`${ok.length} ${ok.length === 1 ? 'moeda passa' : 'moedas passam'} nas regras`, 'Toca na moeda para veres porquê e quanto pôr, no máximo. Passar nas regras não garante ganho.']
-    : ['Esperar', `Hoje nenhuma moeda passa nas regras.${K.mercado_a_subir ? '' : ' O mercado em geral está em queda.'} Não comprar também protege o teu dinheiro.`];
+    : ['Esperar', `Na cripto, hoje nenhuma moeda passa nas regras.${K.mercado_a_subir ? '' : ' O mercado da cripto está em queda.'} Não comprar também protege o teu dinheiro.`];
   const s = h.contexto.sentimento;
   el.innerHTML = `
     <div class="topo-hoje">
@@ -147,12 +164,14 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
         <div>${dif >= 0.005 ? 'Ganho' : dif <= -0.005 ? 'Perda' : 'Sem alteração'} ${Math.abs(dif) >= 0.005 ? `de ${eur(Math.abs(dif))} (${pct(dif / B.inicial)})` : ''} desde os ${eur(B.inicial)} iniciais</div>
         ${B.serie.length > 1 ? '<div id="graf-banca"></div>' : '<p class="r">A evolução aparece aqui depois do primeiro registo.</p>'}</article>
       <article class="cartao tinto"><div class="r">Compro hoje?</div><div class="veredicto">${esc(titulo)}</div><p>${esc(texto)}</p>
-        ${s ? `<p class="muted">Sentimento do mercado: ${esc(s.classe)} (${s.valor} em 100).</p>` : ''}</article>
+        ${K ? `<p>${h.sinais.length ? `Trading: ${h.sinais.length} ${h.sinais.length === 1 ? 'sinal' : 'sinais'} de curto prazo.` : 'Trading: sem sinais que compensem com a tua comissão.'} <button class="ligacao" data-ir="trading">Ver trading</button></p>` : ''}
+        ${s ? `<p class="muted">Sentimento na cripto: ${esc(s.classe)} (${s.valor} em 100).</p>` : ''}</article>
     </div>
     ${h.alertas.length ? `<article class="cartao alertas"><h3>Precisa da tua atenção</h3><ul>${h.alertas.map(a => `<li><span class="estado ${a.nivel === 'alta' ? 'evitar' : 'atencao'}">${a.nivel === 'alta' ? 'Urgente' : 'Aviso'}</span> ${esc(a.texto)}</li>`).join('')}</ul></article>` : ''}
     ${h.primeira_vez ? `<article class="cartao comeco"><h3>Começa por aqui</h3><ol>
       <li>Lê as lições. São curtas. <button class="ligacao" data-ir="aprender">Abrir lições</button></li>
       <li>Experimenta uma compra a fingir, sem gastar nada. <button class="ligacao" data-ir="oportunidades">Simular</button></li>
+      <li>Pratica com dinheiro a fingir. <button class="ligacao" data-ir="trading">Abrir o treino</button></li>
       <li>Só depois, se quiseres, compra na tua plataforma e regista aqui. <button class="ligacao" data-ir="registar">Registar</button></li></ol></article>`
       : '<p class="acoes"><button class="primario" data-ir="registar">Registar compra ou venda</button></p>'}
     <p><button class="ligacao" data-ir="plano" data-alvo="#avisos">Avisos no telemóvel</button></p>
@@ -161,7 +180,11 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
       ${medidor('Perdas deste mês', h.perdas_mes, h.limites.perda_max_mensal, eur)}
       ${medidor('Dinheiro investido', B.investido, h.limites.exposicao_max, eur)}
       ${medidor('Compras e vendas em 7 dias', h.operacoes_7d, h.limites.max_operacoes_semana, v => num(v, 0))}</article>
-    <h2>Moedas</h2>
+    <h2>Fundos, ações e ouro</h2>
+    <p class="muted">Um fundo junta muitas empresas numa só compra: se uma correr mal, pesa pouco. Uma ação sozinha arrisca muito mais. Toca para veres o risco e os custos.</p>
+    ${['etf', 'materias', 'acoes'].map(c => { const xs = (K?.ativos || []).filter(a => a.classe === c); return xs.length ? `<details class="grupo"><summary>${CLASSES[c]} (${xs.length})</summary>${xs.map(bolsaHtml).join('')}</details>` : ''; }).join('')}
+    <h2>Cripto</h2>
+    ${K?.teste?.ativos ? `<p class="muted">No teste do passado, estas regras deram ganho em ${K.teste.ganham} de ${K.teste.ativos} moedas.</p>` : ''}
     <p class="muted">Toca numa moeda para veres porquê, quanto pôr e como teria corrido no passado.${h.atualizado ? ` Análise de ${new Date(h.atualizado).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}, ${h.precos_de ? 'com os preços dessa hora' : 'preços deste momento'}.` : ''}</p>
     ${ok.map(a => ativoHtml(a, K)).join('')}${esp.slice(0, 4).map(a => ativoHtml(a, K)).join('')}
     ${esp.length > 4 ? `<details class="grupo"><summary>Mais moedas para esperar (${esp.length - 4})</summary>${esp.slice(4).map(a => ativoHtml(a, K)).join('')}</details>` : ''}
@@ -170,17 +193,19 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
     <p><button class="secundario" data-ir="mercado">Ver todo o mercado</button></p>
     <p class="aviso-legal"><strong>Antes de depositares dinheiro:</strong> vê se a tua plataforma tem licença europeia e quanto cobra. <button class="ligacao" data-ir="aprender" data-alvo="#dinheiro">Lê o guia de dinheiro e impostos</button></p>`;
   if (B.serie.length > 1) grafico($('#graf-banca'), [{nome: 'Banca', classe: 'l1', valores: B.serie.map(p => p.valor)}], B.serie.map(p => dia(p.data)), eur);
-  el.querySelectorAll('[data-simular]').forEach(b => b.onclick = () => { parPedido = b.dataset.simular; montantePedido = b.dataset.montante; mostrar('oportunidades'); });
+  el.querySelectorAll('[data-simular]').forEach(b => b.onclick = () => { parPedido = b.dataset.simular; $('#filtro-classe').value = b.dataset.classe || 'cripto'; montantePedido = b.dataset.montante; mostrar('oportunidades'); });
 });
 let parPedido = null, montantePedido = '';
 
 let dadosNoticias = null, dadosMercado = null;
 function carregarMercado() {
   carregar('#mercado-corpo', async el => {
-    const m = dadosMercado = await api('/api/mercado'), c = m.contexto, g = c.global, s = c.sentimento, b = c.btc;
+    const m = dadosMercado = await api('/api/mercado'), c = m.contexto, g = c.global, s = c.sentimento, b = c.btc, W = c.bolsa?.mundo, O = c.bolsa?.ouro;
     el.innerHTML = `<div class="kpis">
+      ${W ? `<div class="kpi"><div class="r">Fundo das bolsas do mundo (EUNL)</div><div class="v">${preco(W.preco)}</div><div class="r">${pct(W.var)} no último dia. ${pct(W.por_ano)} por ano em ${num(W.anos, 0)} anos, com uma queda de ${pct(-W.pior_queda, 0).replace('+', '')} pelo caminho.</div></div>` : ''}
+      ${O ? `<div class="kpi"><div class="r">Ouro, por grama</div><div class="v">${preco(O.preco)}</div><div class="r">${pct(O.var)} no último dia. ${pct(O.por_ano)} por ano em ${num(O.anos, 0)} anos.</div></div>` : ''}
       ${b ? `<div class="kpi destaque"><div class="r">Bitcoin</div><div class="v">${preco(b.preco)}</div><div class="r">Em ${esc(b.regime)}. ${pct(b.queda_do_maximo)} desde o máximo de um ano.</div></div>` : ''}
-      ${g ? `<div class="kpi tinto"><div class="r">Valor de todo o mercado</div><div class="v">${num(g.capitalizacao_eur / 1e9, 0)} mil M€</div><div class="r">${pct(g.var24h)} em 24 h</div></div>
+      ${g ? `<div class="kpi tinto"><div class="r">Valor de toda a cripto</div><div class="v">${num(g.capitalizacao_eur / 1e9, 0)} mil M€</div><div class="r">${pct(g.var24h)} em 24 h</div></div>
       <div class="kpi"><div class="r">Peso do Bitcoin</div><div class="v">${num(g.dominancia_btc * 100, 1)} %</div><div class="r">Quando sobe, as outras moedas costumam sofrer mais.</div></div>` : ''}</div>
       ${s ? `<article class="cartao espaco"><h3>Medo ou ganância: ${esc(s.classe)} (${s.valor} em 100)</h3><p>${esc(s.leitura)}</p><div id="graf-sent"></div></article>` : ''}
       ${c.falhas.length ? `<p class="aviso">Sem resposta de: ${c.falhas.map(esc).join(', ')}</p>` : ''}
@@ -197,7 +222,13 @@ function desenharNoticias() {
 }
 function desenharMercados() {
   if (!dadosMercado) return;
-  const f = $('#filtro-mercados').value, ms = dadosMercado.mercados.filter(m => f === 'todos' || (f === 'novos' ? m.novo : m.liquido));
+  const f = $('#filtro-mercados').value;
+  if (CLASSES[f]) {
+    $('#mercados').innerHTML = `<table><tr><th>Ativo</th><th class="n">Preço</th><th class="n">Último dia</th><th class="n">Por ano, a guardar</th><th class="n">Maior queda</th><th>Risco</th></tr>
+      ${dadosMercado.mercados.filter(m => m.classe === f).map(m => `<tr><td>${nome(m.base, m.nome)}</td><td class="n">${preco(m.preco)}</td><td class="n ${cls(m.var24h)}">${pct(m.var24h)}</td><td class="n">${pct(m.guardar?.por_ano)}</td><td class="n">${pct(m.guardar?.pior_queda, 0)}</td><td>${RISCOS[m.risco] || 'Sem dados'}</td></tr>`).join('')}</table>`;
+    return rotularTabelas();
+  }
+  const ms = dadosMercado.mercados.filter(m => m.classe === 'cripto').filter(m => f === 'todos' || (f === 'novos' ? m.novo : m.liquido));
   $('#mercados').innerHTML = ms.length ? `<table><tr><th>Ativo</th><th class="n">Preço</th><th class="n">24 h</th><th class="n">Volume 24 h</th><th class="n">Diferença compra/venda</th><th>Avisos</th></tr>
     ${ms.map(m => `<tr><td>${nome(m.base)}</td><td class="n">${preco(m.preco)}</td><td class="n ${cls(m.var24h)}">${pct(m.var24h)}</td><td class="n">${eur(m.volume_24h_eur, 0)}</td><td class="n">${m.spread == null ? '—' : num(m.spread * 100, 2) + ' %'}</td><td>${m.avisos.map(esc).join(' ') || 'Sem avisos'}</td></tr>`).join('')}</table>`
     : '<p class="muted">Nenhum mercado em euros aberto nos últimos 120 dias.</p>';
@@ -205,20 +236,23 @@ function desenharMercados() {
 }
 $('#filtro-noticias').onchange = desenharNoticias;
 $('#filtro-mercados').onchange = desenharMercados;
+$('#filtro-classe').onchange = () => { $('#lista-oport').innerHTML = ''; carregarOport(); };
 
 const carregarOport = () => carregar('#lista-oport', async el => {
-  const [ops, p] = await Promise.all([api('/api/oportunidades'), api('/api/plano')]);
+  const classe = $('#filtro-classe').value;
+  const [ops, p] = await Promise.all([classe === 'cripto' ? api('/api/oportunidades') : api('/api/mercado').then(m => m.mercados.filter(x => x.classe === classe && x.simulavel)), api('/api/plano')]);
   const sugerido = Math.min(p.limites.max_por_operacao, 10);
   el.innerHTML = ops.map(o => `
     <article class="cartao oport" data-par="${esc(o.par)}">
-      <div class="topo"><h3>${nome(o.cripto)}</h3><span class="num">${preco(o.preco)}</span>
+      ${o.guardar ? `<div class="topo"><h3>${nome(o.base, o.nome)}</h3><span class="num">${preco(o.preco)}</span><span class="num muted">Último dia <span class="${cls(o.var24h)}">${pct(o.var24h)}</span></span><span class="num muted">${RISCOS[o.risco]}</span></div>
+      <p>${guardarTexto(o.guardar)}</p>${o.avisos.length ? lista(o.avisos) : ''}` : `<div class="topo"><h3>${nome(o.cripto)}</h3><span class="num">${preco(o.preco)}</span>
         ${[['24 h', o.var24h], ['7 dias', o.var7], ['30 dias', o.var30]].map(([t, v]) => `<span class="num muted">${t} <span class="${cls(v)}">${pct(v)}</span></span>`).join('')}</div>
       <div class="muted">Tendência: ${esc(o.tendencia)}</div>
       <div class="colunas"><div><strong>Porque merece análise</strong>${lista(o.sinais)}</div><div><strong>Riscos</strong>${lista(o.riscos)}</div></div>
       <details><summary>Dados usados</summary><dl class="num">
         <dt>Média de 20 dias</dt><dd>${preco(o.dados.mm20)}</dd><dt>Média de 50 dias</dt><dd>${preco(o.dados.mm50)}</dd>
         <dt>Mínimo e máximo de 90 dias</dt><dd>${preco(o.dados.min90)} e ${preco(o.dados.max90)}</dd>
-        <dt>Oscilação diária típica</dt><dd>${num(o.dados.vol30_diaria * 100, 1)} %</dd><dt>Volume em 24 h</dt><dd>${eur(o.dados.volume_24h_eur, 0)}</dd></dl>${fontes(o.fontes)}</details>
+        <dt>Oscilação diária típica</dt><dd>${num(o.dados.vol30_diaria * 100, 1)} %</dd><dt>Volume em 24 h</dt><dd>${eur(o.dados.volume_24h_eur, 0)}</dd></dl>${fontes(o.fontes)}</details>`}
       <form class="simular"><label>Montante (€)<input name="montante" inputmode="decimal" value="${num(sugerido, 0, 2)}"></label>
         <label>Preço limite (opcional)<input name="preco" inputmode="decimal" placeholder="Preço atual"></label>
         <button class="secundario">Simular compra</button></form>
@@ -239,13 +273,13 @@ const carregarOport = () => carregar('#lista-oport', async el => {
 function renderSim(s) {
   const c = s.custos, r = s.risco;
   return `<div class="resultado-sim">
-    <p>${s.estado === 'cumpre' ? '<strong class="ganho">Esta moeda passa nas regras hoje.</strong> Isso não garante ganho.' : `<strong class="perda">${s.estado === 'evitar' ? 'Evitar' : 'Esperar'}: hoje esta moeda não passa nas regras.</strong> Isto é só um exercício.`}</p>
+    <p>${s.bolsa ? '<strong>Isto é só um exercício.</strong> Para este tipo de ativo a app não diz se deves comprar: mostra os custos e o risco.' : s.estado === 'cumpre' ? '<strong class="ganho">Esta moeda passa nas regras hoje.</strong> Isso não garante ganho.' : `<strong class="perda">${s.estado === 'evitar' ? 'Evitar' : 'Esperar'}: hoje esta moeda não passa nas regras.</strong> Isto é só um exercício.`}</p>
     ${s.regras_falhadas.length ? `<p>O que falta:</p>${lista(s.regras_falhadas)}` : ''}
     <p>${s.limites.dentro ? 'O montante cabe nos teus limites.' : `<strong class="perda">O montante passa os teus limites.</strong> ${s.limites.falhas.map(esc).join(' ')}`}</p>
     <div class="colunas">
-      <div><strong>Operação</strong><dl class="num"><dt>Gastas</dt><dd>${eur(s.exposicao_total_eur)}</dd><dt>Quantidade</dt><dd>${qtd(s.quantidade)} ${esc(s.cripto)}</dd>
+      <div><strong>Operação</strong><dl class="num"><dt>Gastas</dt><dd>${eur(s.exposicao_total_eur)}</dd><dt>Quantidade</dt><dd>${qtd(s.quantidade)} ${esc(s.nome || s.cripto)}</dd>
         <dt>Preço</dt><dd>${preco(s.preco_estimado)}</dd><dt>Comissões (compra e venda)</dt><dd>${eur(c.comissao_compra_eur + c.comissao_venda_estimada_eur)}</dd>
-        <dt>Diferença entre comprar e vender</dt><dd>${num(c.spread_pct * 100, 3)} %</dd><dt>Só ganhas acima de</dt><dd>${preco(r.preco_equilibrio)}</dd></dl></div>
+        <dt>Diferença entre comprar e vender</dt><dd>${c.spread_pct == null ? 'Vê na corretora' : num(c.spread_pct * 100, 3) + ' %'}</dd><dt>Só ganhas acima de</dt><dd>${preco(r.preco_equilibrio)}</dd></dl></div>
       <div><strong>Sai se acontecer isto</strong>${lista(s.invalidacao)}</div>
       ${r.alertas.length ? `<div><strong class="aviso">Atenção</strong>${lista(r.alertas)}</div>` : ''}</div>
     <table><tr><th>E se, em 7 dias…</th><th class="n">Preço</th><th class="n">Recebes</th><th class="n">Resultado</th></tr>
@@ -254,12 +288,56 @@ function renderSim(s) {
     <button class="secundario usar">Registar com base nesta simulação</button></div>`;
 }
 
+// Trading: sinais de curto prazo e conta de treino, com dinheiro a fingir.
+const carregarTrading = () => carregar('#trading-corpo', async el => {
+  const d = await api('/api/trading'), T = d.treino, dif = T.banca - T.inicial, D = T.desempenho;
+  const teste = c => d.testes[c] && `<tr><td>${CLASSES[c]}</td><td class="n ${cls(d.testes[c].media)}">${pct(d.testes[c].media)}</td><td class="n">${pct(d.testes[c].acerto, 0).replace('+', '')}</td><td class="n">${d.testes[c].ganham} de ${d.testes[c].ativos}</td><td class="n">${d.testes[c].batem_guardar} de ${d.testes[c].ativos}</td><td>${d.testes[c].aprovada ? 'Dá sinais' : 'Reprovada: sem sinais'}</td></tr>`;
+  const A = d.testes.acoes;
+  el.innerHTML = `
+    <div class="topo-hoje">
+      <article class="cartao escuro"><div class="r">Conta de treino, dinheiro a fingir</div><div class="grande">${eur(T.banca)}</div>
+        <div>${dif >= 0.005 ? `Ganho de ${eur(dif)}` : dif <= -0.005 ? `Perda de ${eur(-dif)}` : 'Sem alteração'} desde os ${eur(T.inicial)} iniciais. ${D.vendas ? `${num(D.taxa_acerto * 100, 0)} % de ${D.vendas} vendas com ganho.` : 'Ainda sem vendas.'}</div></article>
+      <article class="cartao tinto"><div class="r">Há sinais hoje?</div><div class="veredicto">${d.lista.length ? `${d.lista.length} ${d.lista.length === 1 ? 'sinal' : 'sinais'}` : 'Sem sinais'}</div>
+        <p>${d.lista.length ? 'Um sinal é um preço que acabou de passar o máximo de 20 dias. Não é uma certeza.' : 'Nada passou o máximo de 20 dias em subida. Esperar faz parte do trading.'}</p></article></div>
+    ${d.lista.map(s => `<article class="cartao espaco"><div class="topo"><h3>${nome(s.base, s.nome)}</h3><span class="num">${preco(s.preco)}</span><span class="muted">${CLASSES[s.classe]}</span></div>
+      <dl class="num"><dt>Entrada</dt><dd>passou ${preco(s.maximo20)}</dd><dt>Sai se descer até</dt><dd>${preco(s.stop)}</dd><dt>Ou se fechar abaixo do mínimo de 10 dias</dt><dd>${preco(s.minimo10)}</dd>
+        <dt>Quanto pôr, no máximo</dt><dd>${s.montante ? eur(s.montante) : '0 €'}</dd><dt>Ganho médio no passado</dt><dd>${eur(s.media_eur)} em ${eur(s.valor)}</dd><dt>Comissões, ida e volta</dt><dd>${eur(s.custo_ida_volta)}</dd></dl>
+      ${s.compensa ? '' : '<p class="aviso">Não compensa com a tua comissão: ela come o ganho médio. Só para treino.</p>'}
+      <button class="primario" data-treinar="${esc(s.par)}">Comprar a fingir</button> <button class="secundario" data-simular="${esc(s.par)}" data-classe="${s.classe}">Analisar e simular</button></article>`).join('')}
+    <h2>O teu treino</h2>
+    ${T.erro_precos ? `<p class="aviso">${esc(T.erro_precos)}</p>` : ''}
+    ${T.posicoes.length ? `<table><tr><th>Ativo</th><th class="n">Custo</th><th class="n">Vale agora</th><th class="n">Resultado</th><th class="n">Sai se descer até</th><th></th></tr>
+      ${T.posicoes.map(x => `<tr><td><span>${nome(x.base, x.nome)}${x.sair ? `<span class="aviso bloco">${esc(x.sair)}</span>` : ''}</span></td><td class="n">${eur(x.custo)}</td><td class="n">${eur(x.valor_liquido)}</td><td class="n ${cls(x.resultado_eur)}">${eur(x.resultado_eur)}</td><td class="n">${x.stop ? preco(x.stop) : '—'}</td><td><button class="ligacao" data-vender="${esc(x.par)}">Vender a fingir</button></td></tr>`).join('')}</table>` : '<p class="muted">Ainda não compraste nada no treino.</p>'}
+    <article class="cartao espaco"><h3>Comprar a fingir</h3>
+      <form class="simular" id="form-treino"><label>Ativo <select name="par">${Object.entries(CLASSES).map(([c, t]) => `<optgroup label="${t}">${d.ativos.filter(a => a.classe === c).map(a => `<option value="${esc(a.par)}">${esc(a.nome || NOMES[a.base] || a.base)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <label>Montante (€)<input name="montante" inputmode="decimal" value="${num(Math.min(d.limites.max_por_operacao, Math.max(0, T.disponivel)), 0, 2)}"></label><button class="primario">Comprar a fingir</button></form>
+      <p id="msg-treino" role="status"></p>
+      <p class="muted">Usa preços reais (os da bolsa têm atraso) e a tua comissão: ${num(d.limites.comissao_pct, 0, 3)} % na cripto, ${eur(d.limites.comissao_bolsa_eur)} por ordem na bolsa. Tens ${eur(T.disponivel)} por investir.</p></article>
+    ${T.fechadas.length ? `<details class="grupo"><summary>Últimas vendas do treino</summary><table><tr><th>Ativo</th><th>Data</th><th class="n">Resultado</th></tr>${T.fechadas.map(v => `<tr><td>${nome(v.base)}</td><td>${dia(v.data)}</td><td class="n ${cls(v.resultado)}">${eur(v.resultado)}</td></tr>`).join('')}</table></details>` : ''}
+    ${D.vendas || T.posicoes.length ? '<p><button class="ligacao" id="recomecar">Recomeçar o treino do zero</button></p>' : ''}
+    <h2>Quanto rende, sem ilusões</h2>
+    <p>Testei a estratégia no passado, já com 0,2 % de custo por ordem. ${A ? `Nas ações, cada operação rendeu em média ${pct(A.media)}: cerca de ${eur(20 * A.media)} em cada 20 €. ${num((1 - A.acerto) * 100, 0)} em cada 100 operações perderam dinheiro. Com 0,5 % de custo, a média desce para ${pct(A.media_cara)}.` : ''}</p>
+    <table><tr><th>Tipo</th><th class="n">Média por operação</th><th class="n">Operações com ganho</th><th class="n">Ativos que ganharam</th><th class="n">Melhor do que guardar</th><th>Resultado</th></tr>${['acoes', 'etf', 'materias', 'cripto'].map(c => teste(c) || '').join('')}</table>
+    <p class="muted">Nas ações e nos fundos, comprar e guardar rendeu quase sempre mais do que fazer trading. Um tipo só dá sinais se a estratégia tiver ganho nas duas metades do período, na maioria dos ativos. A cripto tem uma média boa, mas falhou numa das metades. As ações da lista são empresas que hoje são grandes, o que melhora os números do passado. Testei três estratégias: as outras duas reprovaram e não estão na app. A que ficou pode ter passado por sorte.</p>`;
+  const msg = t => $('#msg-treino').innerHTML = t;
+  const agir = async (corpo, bt) => {
+    if (bt) bt.disabled = true;
+    try { await api('/api/treino', corpo); await carregarTrading(); msg('<span class="ganho">Feito, a fingir.</span>'); }
+    catch (e) { msg(`<span class="perda">${esc(e.message)}</span>`); if (bt) bt.disabled = false; $('#msg-treino').scrollIntoView({block: 'center'}); }
+  };
+  $('#form-treino').onsubmit = e => { e.preventDefault(); agir({acao: 'comprar', par: e.target.par.value, montante: lerNum(e.target.montante.value)}, e.target.querySelector('button')); };
+  el.querySelectorAll('[data-treinar]').forEach(b => b.onclick = () => { const f = $('#form-treino'); f.par.value = b.dataset.treinar; f.scrollIntoView({block: 'center'}); });
+  el.querySelectorAll('[data-vender]').forEach(b => b.onclick = () => agir({acao: 'vender', par: b.dataset.vender}, b));
+  el.querySelectorAll('[data-simular]').forEach(b => b.onclick = () => { parPedido = b.dataset.simular; montantePedido = ''; $('#filtro-classe').value = b.dataset.classe; mostrar('oportunidades'); });
+  if ($('#recomecar')) $('#recomecar').onclick = () => confirm('Apagar todo o treino e voltar ao início? O teu plano real não muda.') && agir({acao: 'recomecar'});
+});
+
 function desenharAvisos(c) {
   $('#avisos').innerHTML = `<h3>Avisos no telemóvel</h3>
-    <p>${c.ativo ? 'Ligados. Funcionam com a app fechada, mas podem atrasar cerca de 30 minutos ou falhar: põe também a ordem de saída na tua plataforma.' : 'Recebe um aviso quando uma moeda tua chegar ao preço de saída, der sinal de saída ou tiver uma notícia grave, e quando uma moeda passar a cumprir as regras.'}</p>
+    <p>${c.ativo ? 'Ligados. Funcionam com a app fechada, mas podem atrasar cerca de 30 minutos ou falhar: põe também a ordem de saída na tua plataforma.' : 'Recebe um aviso quando um ativo teu chegar ao preço de saída, der sinal de saída ou tiver uma notícia grave, e quando aparecer um sinal novo.'}</p>
     ${c.ativo && c.do_bigodds ? '<p class="muted">Chegam pelo mesmo canal do Bigodds: não precisas de configurar nada.</p>' : ''}
     ${c.ativo && !c.do_bigodds ? `<ol><li>Instala a app <strong>ntfy</strong> (Play Store ou App Store).</li><li>Na app, toca em <strong>+</strong> e escreve este canal: <strong class="canal">${esc(c.canal)}</strong></li></ol>` : ''}
-    ${c.ativo ? '<p class="muted">O nome do canal é secreto: quem o souber vê os avisos, que referem as tuas moedas e preços de saída, mas nunca quanto tens. Passam pelo serviço ntfy.sh.</p>' : ''}
+    ${c.ativo ? '<p class="muted">O nome do canal é secreto: quem o souber vê os avisos, que referem os teus ativos e preços de saída, mas nunca quanto tens. Passam pelo serviço ntfy.sh.</p>' : ''}
     ${c.por_confirmar ? '<p>A mensagem de teste chega dentro de 5 a 30 minutos. Se não chegar, os avisos não estão a funcionar.</p>' : ''}
     <button class="${c.ativo ? 'secundario' : 'primario'}">${c.ativo ? 'Desligar avisos' : 'Ligar avisos'}</button>`;
   $('#avisos button').onclick = async e => {
@@ -280,10 +358,10 @@ const carregarPlano = () => carregar('#kpis', async () => {
     <dl class="num"><dt>Máximo por compra</dt><dd>${eur(L.max_por_operacao)}</dd><dt>Máximo investido ao todo</dt><dd>${eur(L.exposicao_max)}</dd>
     <dt>Perda máxima por compra</dt><dd>${eur(L.perda_max_por_operacao)} (${num(100 * L.perda_max_por_operacao / L.capital_inicial, 1)} %)</dd>
     <dt>Perda máxima por mês</dt><dd>${eur(L.perda_max_mensal)}</dd><dt>Operações em 7 dias</dt><dd>${p.operacoes_7d} de ${num(L.max_operacoes_semana, 0)}</dd>
-    <dt>Comissão da plataforma</dt><dd>${num(L.comissao_pct, 0, 3)} %</dd></dl>
+    <dt>Comissão da cripto</dt><dd>${num(L.comissao_pct, 0, 3)} %</dd><dt>Comissão da bolsa, por ordem</dt><dd>${eur(L.comissao_bolsa_eur)}</dd></dl>
     <details><summary>Alterar limites</summary><form id="form-limites" class="formulario" novalidate>
       ${Object.entries({capital_inicial: 'Capital inicial (€, até 100)', max_por_operacao: 'Máximo por compra (€)', exposicao_max: 'Máximo investido ao todo (€)', perda_max_por_operacao: 'Perda máxima por compra (€)',
-        perda_max_mensal: 'Perda máxima por mês (€)', max_operacoes_semana: 'Operações em 7 dias', comissao_pct: 'Comissão da tua plataforma (%)'}).map(([k, t]) => `<label>${t}<input name="${k}" inputmode="decimal" value="${num(L[k], 0, 3)}"></label>`).join('')}
+        perda_max_mensal: 'Perda máxima por mês (€)', max_operacoes_semana: 'Operações em 7 dias', comissao_pct: 'Comissão da cripto (%)', comissao_bolsa_eur: 'Comissão da bolsa, por ordem (€)'}).map(([k, t]) => `<label>${t}<input name="${k}" inputmode="decimal" value="${num(L[k], 0, 3)}"></label>`).join('')}
       <div class="largo"><button class="primario">Guardar limites</button></div><p class="largo" id="msg-limites" role="status"></p></form></details>`;
   $('#form-limites').onsubmit = async e => {
     e.preventDefault();
@@ -299,11 +377,11 @@ const carregarPlano = () => carregar('#kpis', async () => {
   $('#progresso').innerHTML = `<h3>Progresso de aprendizagem</h3>${medidor('Lições', a.concluidas, a.total, v => num(v, 0)).replace('cheia', '')}<button class="secundario" data-ir="aprender">Continuar a aprender</button>`;
   $('#posicoes').innerHTML = (p.erro_precos ? `<p class="aviso">${esc(p.erro_precos)}</p>` : '') + (p.posicoes.length ? `<table>
     <tr><th>Ativo</th><th class="n">Quantidade</th><th class="n">Custo</th><th class="n">Preço atual</th><th class="n">Saio se descer até</th><th class="n">Vale agora</th><th class="n">Resultado</th></tr>
-    ${p.posicoes.map(x => `<tr><td>${nome(x.par.slice(0, -3))}</td><td class="n">${qtd(x.quantidade)}</td><td class="n">${eur(x.custo)}</td><td class="n">${preco(x.preco_atual)}</td><td class="n">${x.stop ? preco(x.stop) : 'Por definir'}</td><td class="n">${eur(x.valor_liquido)}</td><td class="n ${cls(x.resultado_eur)}">${eur(x.resultado_eur)}</td></tr>`).join('')}</table>`
-    : '<p class="muted">Não tens moedas registadas. Não é obrigatório ter o dinheiro investido.</p>');
+    ${p.posicoes.map(x => `<tr><td>${nome(sigla(x.par), x.nome)}</td><td class="n">${qtd(x.quantidade)}</td><td class="n">${eur(x.custo)}</td><td class="n">${preco(x.preco_atual)}</td><td class="n">${x.stop ? preco(x.stop) : 'Por definir'}</td><td class="n">${eur(x.valor_liquido)}</td><td class="n ${cls(x.resultado_eur)}">${eur(x.resultado_eur)}</td></tr>`).join('')}</table>`
+    : '<p class="muted">Não tens nada registado. Não é obrigatório ter o dinheiro investido.</p>');
   const H = p.historico;
   $('#historico').innerHTML = H.length ? `<table><tr><th>Decisão</th><th>Data</th><th class="n">Quantidade</th><th class="n">Preço</th><th class="n">Comissão</th><th>Porquê</th><th></th></tr>
-    ${H.map(d => { const al = JSON.parse(d.alertas || '[]'), op = d.tipo !== 'nao_operar'; return `<tr class="${d.anulada ? 'anulada' : ''}"><td>${{compra: 'Compra', venda: 'Venda', nao_operar: 'Não operar'}[d.tipo]} ${esc(d.par.slice(0, -3))}</td>
+    ${H.map(d => { const al = JSON.parse(d.alertas || '[]'), op = d.tipo !== 'nao_operar'; return `<tr class="${d.anulada ? 'anulada' : ''}"><td>${{compra: 'Compra', venda: 'Venda', nao_operar: 'Não operar'}[d.tipo]} ${esc(sigla(d.par))}</td>
       <td>${new Date(d.data).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}</td><td class="n">${op ? qtd(d.quantidade) : '—'}</td><td class="n">${op ? preco(d.preco) : '—'}</td><td class="n">${op ? eur(d.comissao_eur) : '—'}</td>
       <td><span>${esc(d.justificacao)}${al.length ? `<span class="aviso bloco">${al.map(esc).join(' ')}</span>` : ''}${d.anulada ? `<span class="bloco">Anulada: ${esc(d.motivo_anulacao)}</span>` : ''}</span></td>
       <td>${d.anulada ? '' : `<button class="ligacao" data-anular="${d.id}">Anular</button>`}</td></tr>`; }).join('')}</table>` : '<p class="muted">Ainda sem registos.</p>';
@@ -324,21 +402,27 @@ F.tipo.onchange = ajustarTipo;
 async function prepararRegisto() {
   if (!F.data.value) F.data.value = agoraLocal();
   ajustarTipo();
-  if (!$('#pares').children.length) try { $('#pares').innerHTML = (await api('/api/mercado')).mercados.map(m => `<option value="${esc(m.par)}">`).join(''); } catch { /* a lista é só uma ajuda */ }
+  if (!$('#pares').children.length) try { $('#pares').innerHTML = (await api('/api/mercado')).mercados.map(m => `<option value="${esc(m.par)}">${esc(m.nome || NOMES[m.base] || m.base)}</option>`).join(''); } catch { /* a lista é só uma ajuda */ }
+}
+// Aceita o nome, a sigla ou o código completo: «NVIDIA», «NVDA» ou «NVDA.EUR».
+function acharPar(t) {
+  const q = t.trim().toLowerCase(), os = [...$('#pares').children];
+  return (os.find(o => o.value.toLowerCase() === q) || os.find(o => sigla(o.value).toLowerCase() === q || o.textContent.toLowerCase() === q))?.value || t;
 }
 function anexar(s) {
   simAnexada = s; F.reset();
   const t = v => String(v).includes('e') ? Number(v).toFixed(10).replace(/0+$/, '').replace('.', ',') : String(v).replace('.', ',');
-  F.par.value = s.par; F.quantidade.value = t(Number((s.quantidade * (1 - s.custos.comissao_pct / 100)).toFixed(10)));  // a comissão sai da cripto recebida
+  F.par.value = s.par; F.quantidade.value = t(s.quantidade_recebida);  // a comissão sai da cripto recebida
   F.preco.value = t(s.preco_estimado);
   F.comissao_eur.value = t(s.custos.comissao_compra_eur); F.stop.value = t(Number(s.risco.preco_stop.toPrecision(6)));
   F.data.value = agoraLocal(); $('#msg-decisao').textContent = '';
-  $('#sim-anexada').textContent = `Preenchido com a simulação de ${s.par}. Troca pelos valores reais depois de comprares.`;
+  $('#sim-anexada').textContent = `Preenchido com a simulação de ${s.nome || s.cripto}. Troca pelos valores reais depois de comprares.`;
   mostrar('registar');
 }
 F.onsubmit = async e => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(F)), bt = F.querySelector('[type=submit]');
+  d.par = acharPar(d.par);
   if (simAnexada && simAnexada.par === d.par.toUpperCase()) d.simulacao = simAnexada;
   bt.disabled = true;  // evita registos a dobrar
   try {
@@ -360,6 +444,10 @@ const FI = $('#form-imposto');
 function calcularImposto() {
   const g = lerNum(FI.ganho.value), p = lerNum(FI.perdas.value), d = lerNum(FI.dias.value), r = $('#res-imposto');
   if (![g, p, d].every(Number.isFinite) || g < 0 || p < 0 || d < 0) return r.textContent = 'Preenche com números positivos.';
+  if (FI.tipo.value === 'bolsa') {
+    const fora = d >= 2922 ? 0.3 : d >= 1826 ? 0.2 : d > 730 ? 0.1 : 0, imposto = Math.max(0, g - p) * (1 - fora) * 0.28;
+    return r.innerHTML = `Imposto estimado: <strong>${eur(imposto)}</strong>${fora ? `, já com ${num(fora * 100, 0)} % do ganho excluído por teres guardado` : ''}. Ficas com ${eur(g - p - imposto)} depois de perdas e imposto.`;
+  }
   if (d >= 365) return r.textContent = 'Regra geral: 0 €. Detido há 365 dias ou mais, e as perdas destas vendas também não contam.';
   const base = Math.max(0, g - p);
   r.innerHTML = `Imposto estimado: <strong>${eur(base * 0.28)}</strong>. Ficas com ${eur(g - p - base * 0.28)} depois de perdas e imposto.`;

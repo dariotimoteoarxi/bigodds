@@ -55,7 +55,7 @@ def ler_sinais(ind, var24h):
 
 
 def oportunidades(mercados):
-    """Mercados EUR líquidos e sem delisting, com sinais, riscos e força face ao BTC."""
+    """Mercados de cripto líquidos e sem delisting, com sinais, riscos e força face ao BTC."""
     elegiveis = [m for m in mercados if m['liquido'] and not m['delisting']]
 
     def um(m):

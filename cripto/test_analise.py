@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 import binance_publico as B
+import bolsa
 import criterios
 import externo
 import mercado
@@ -101,6 +102,52 @@ class Noticias(unittest.TestCase):
         self.assertEqual(noticias.classificar('US Justice Department hit by AI-powered hackers')[1], 'baixa')
         self.assertNotEqual(noticias.classificar('Solana hackathon opens')[0], 'Segurança')
         self.assertEqual(noticias._delist_ativos('Binance Will Delist A1, B2, and C3 on 2026-01-01'), ['A1', 'B2', 'C3'])
+
+
+class Bolsa(unittest.TestCase):
+    def serie(self, n=1200, deriva=0.0004, vol=0.012, seed=1):
+        r, xs = random.Random(seed), [100.0]
+        for _ in range(n):
+            xs.append(xs[-1] * math.exp(r.gauss(deriva, vol)))
+        return xs
+
+    def test_rutura_nao_ve_o_futuro(self):
+        xs = self.serie()
+        for i in range(200, 1200, 37):
+            self.assertEqual(bolsa.rutura(xs, i), bolsa.rutura(xs[:i + 1], i))
+
+    def test_custos_pioram_e_classe_pequena_nao_e_aprovada(self):
+        xs = self.serie()
+        self.assertLess(sum(bolsa.operacoes(xs, 200, len(xs), 0.005)), sum(bolsa.operacoes(xs, 200, len(xs), 0.0)))
+        sobe = [100 * 1.001 ** i for i in range(1200)]
+        self.assertTrue(bolsa.avaliar([sobe] * 5)['aprovada'])
+        self.assertFalse(bolsa.avaliar([sobe] * 4)['aprovada'])
+        self.assertFalse(bolsa.avaliar([sobe[::-1]] * 9)['aprovada'])
+        self.assertIsNone(bolsa.avaliar([sobe[:300]]))
+
+    def test_fonte_em_baixo_mantem_o_que_se_sabia(self):
+        agora = dt.datetime(2026, 12, 17, 15, tzinfo=dt.timezone.utc)
+        dias = [(dt.date(2023, 1, 1) + dt.timedelta(days=i)).isoformat() for i in range(1201)]
+        with mock.patch.object(bolsa, 'velas', return_value={'NVD.DE': list(zip(dias, self.serie()))}):
+            lista, fechos, _ = bolsa.mercados(agora)
+        self.assertEqual([m['par'] for m in lista], ['NVDA.EUR'])
+        self.assertIn('fechos:NVDA.EUR', fechos)
+        with mock.patch.object(bolsa, 'velas', return_value={}):
+            self.assertEqual(bolsa.mercados(agora, lista)[0], lista)
+
+    def test_historico_errado_da_fonte_sai_mas_queda_recente_fica(self):
+        mau = [(str(i), 13.07) for i in range(100)] + [(str(i), 2.3) for i in range(100, 400)]
+        self.assertEqual(bolsa.limpar(mau)[0], ('100', 2.3))
+        recente = [(str(i), 10.0) for i in range(400)] + [('400', 3.0)]
+        self.assertEqual(bolsa.limpar(recente), recente)
+
+    def test_lista_sem_repetidos_e_isin_valido(self):
+        self.assertEqual(len({a[0] for a in bolsa.ATIVOS}), len(bolsa.ATIVOS))
+        self.assertEqual(len({a[2] for a in bolsa.ATIVOS}), len(bolsa.ATIVOS))
+        for a in bolsa.ATIVOS:
+            d = ''.join(str(int(c, 36)) for c in a[3])
+            soma = sum(sum(divmod(int(c) * (2 if i % 2 else 1), 10)) for i, c in enumerate(reversed(d)))
+            self.assertEqual((len(a[3]), soma % 10), (12, 0), a[0])
 
 
 class Publicar(unittest.TestCase):

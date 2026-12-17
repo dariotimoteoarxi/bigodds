@@ -1,6 +1,7 @@
 # Crypto Mentor
 
-App de apoio a investir em cripto com pouco dinheiro (até 100 €). Analisa, simula e regista. **Nunca compra nem vende.**
+App de apoio a investir com pouco dinheiro (até 100 €) em cripto, ações, fundos (ETF), ouro e outras matérias-primas.
+Analisa, simula, regista e tem uma conta de treino com dinheiro a fingir. **Nunca compra nem vende.**
 Vive ao lado do Bigodds: mesma base de dados (tabelas `cripto_*`) e mesmas contas
 (`BIGODDS_UTILIZADORES`), mas com endereço próprio, para se instalarem as duas no telemóvel. Não precisa de nenhum PC ligado.
 
@@ -20,6 +21,7 @@ Vive ao lado do Bigodds: mesma base de dados (tabelas `cripto_*`) e mesmas conta
 | `core.js` | Limites, registos, posições (FIFO, como no IRS), risco, simulação, avisos e exportações |
 | `criterios.py` | As 4 regras do ecrã Hoje e o teste delas no passado |
 | `analise.py`, `mercado.py`, `noticias.py` | Sinais, moedas em EUR com avisos, notícias e saídas anunciadas pela Binance |
+| `bolsa.py` | 43 ativos da bolsa em euros (Yahoo Finance, com atraso), risco e teste da estratégia de trading |
 | `binance_publico.py`, `externo.py` | Só leitura, só os endereços da lista |
 | `web/` | Interface |
 
@@ -58,7 +60,7 @@ dados públicos → análise → simulação (= proposta) → verificarLimites()
 
 ### Semiautomático: o que falta construir
 
-1. Escolher uma plataforma autorizada na UE (a Binance terá deixado de aceitar compras de residentes). Chave API só com permissão Spot, **sem levantamentos**, com restrição de IP, guardada
+1. Escolher uma plataforma com licença na UE (a 17/12/2026 a Binance funciona em Portugal, mas sem essa licença). Chave API só com permissão Spot, **sem levantamentos**, com restrição de IP, guardada
    fora do código, num módulo separado do público.
 2. Confirmação individual: cada proposta recebe um código de uso único ligado ao *hash* do seu
    conteúdo, que expira em poucos minutos. Mudar qualquer campo invalida o código. Não existe
@@ -79,12 +81,24 @@ Mesmo implementado, o modo começa desativado.
 Margem, futuros, alavancagem e tokens alavancados (`…UP`, `…DOWN`, `…BULL`, `…BEAR`).
 Só se usa `data-api.binance.vision` (dados públicos Spot), que não aceita ordens.
 
+## Trading e bolsa
+
+- Código com ponto (`NVDA.EUR`) é da bolsa; sem ponto (`BTCEUR`) é cripto. A comissão da bolsa é um valor fixo por ordem.
+- Só há uma estratégia: compra quando o fecho passa o máximo de 20 dias acima da média de 200; sai no mínimo de 10 dias ou no
+  preço de saída. `bolsa.avaliar()` repete o teste em cada análise. Uma classe só dá sinais se ganhar nas duas metades do histórico.
+- A conta de treino é outro dono na mesma tabela (`<nome> #treino`): nunca entra no plano, no diário nem no IRS.
+
 ## Limitações
+
+- Os preços da bolsa vêm de uma fonte não oficial, com cerca de 15 minutos de atraso, que pode deixar de responder. Se
+  passarem 12 horas sem dados novos, a app deixa de mostrar sinais e montantes desses ativos.
+- A estratégia de trading foi escolhida entre três, com empresas que hoje são grandes: o passado parece melhor do que foi.
+- Dividendos e câmbio da corretora não entram nas contas.
 
 - As regras não preveem o preço. Nos testes do passado perderam dinheiro na maioria das moedas, embora quase sempre menos
   do que comprar e guardar.
 - O preço de saída é um aviso dentro da app: não vende por ti. O aviso no telemóvel pode atrasar 5 a 30 minutos ou falhar: define também a ordem na plataforma.
-- Só moedas cotadas em EUR na Binance. Uma moeda sem preço conta pelo que custou, com aviso.
+- Na cripto, só moedas cotadas em EUR na Binance. Uma moeda sem preço conta pelo que custou, com aviso.
 - Se a análise parar mais de 12 horas, a app avisa e deixa de dar veredictos.
 - O teste do passado usa 0,4 % de comissão; as outras contas usam a comissão que cada pessoa definir.
 - Os impostos são uma estimativa com a regra geral; anexos e prazos não foram confirmados em fonte oficial.

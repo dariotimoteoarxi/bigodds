@@ -91,7 +91,7 @@ def mercados_eur(delist_ativos=frozenset(), delist_pares=frozenset()):
             avisos.append(f'Grande diferença entre o preço de compra e o de venda ({spread * 100:.2f} %): é um custo escondido.'.replace('.', ',', 1))
         if dias is not None and dias <= DIAS_NOVO:
             avisos.append(f'Mercado novo ({dias} dias): pouco histórico e oscilações muito fortes.')
-        out.append({'par': s, 'base': base, 'preco': float(d['lastPrice']), 'var24h': float(d['priceChangePercent']) / 100,
+        out.append({'par': s, 'base': base, 'classe': 'cripto', 'preco': float(d['lastPrice']), 'var24h': float(d['priceChangePercent']) / 100,
                     'volume_24h_eur': vol, 'spread': spread, 'inicio': inicio.isoformat() if inicio else None,
                     'dias': dias, 'novo': dias is not None and dias <= DIAS_NOVO,
                     'memecoin': base in MEMECOINS, 'delisting': bool(avisos and avisos[0].startswith('A Binance')),

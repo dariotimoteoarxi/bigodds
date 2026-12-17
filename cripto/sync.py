@@ -15,6 +15,7 @@ sys.path.append(os.path.join(os.path.dirname(AQUI), 'cloud'))
 
 import analise
 import binance_publico as B
+import bolsa
 import criterios
 import mercado
 import noticias
@@ -29,7 +30,9 @@ def _velas(par):
         return None
 
 
-def recolher(fontes_anteriores):
+def recolher(fontes_anteriores, antes=None):
+    """antes: a última análise publicada ('base'). Fora do horário das bolsas aproveita-a, e só volta a pedir de 6 em 6 horas."""
+    agora, antes = dt.datetime.now(dt.timezone.utc), antes or {}
     noticias._ultimo_bom.update(fontes_anteriores)  # um delisting já anunciado não desaparece se a fonte falhar hoje
     delist = noticias.delistings(noticias.noticias()['itens'])
     lista, fontes = mercado.mercados_eur(*delist)
@@ -37,15 +40,28 @@ def recolher(fontes_anteriores):
         raise SystemExit('A Binance não devolveu mercados: mantém-se a última análise publicada.')
     n = noticias.noticias(simbolos={m['base'] for m in lista})
     crit = criterios.analisar(lista, COMISSAO_PCT)
+    velhos, em = [m for m in antes.get('mercados', []) if m.get('classe', 'cripto') != 'cripto'], antes.get('bolsa_em')
+    if velhos and em and not bolsa.aberta(agora) and agora - dt.datetime.fromisoformat(em) < dt.timedelta(hours=6):
+        da_bolsa, fechos_bolsa, testes = velhos, {}, antes['trading']
+    else:
+        da_bolsa, fechos_bolsa, testes = bolsa.mercados(agora, velhos)
+        if fechos_bolsa:
+            em = agora.isoformat(timespec='seconds')
+        else:
+            testes = antes.get('trading') or testes  # a fonte falhou: fica o que se sabia
+    cripto = [[f for _, f in v] for m in lista if m['liquido'] and not m['memecoin'] and not m['novo'] and (v := _velas(m['par']))]
+    testes = {**testes, 'cripto': bolsa.avaliar(cripto, 7)}
     ativos = {a['par']: a for a in crit['ativos']}
     return {
-        'base': {'gerado': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'),
-                        'mercados': [{**m, 'analise': ativos[m['par']]} for m in lista], 'fontes': fontes + [crit['fonte']],
-                        'mercado_a_subir': crit['mercado_a_subir'], 'comissao_teste': COMISSAO_PCT, 'contexto': mercado.contexto()},
+        'base': {'gerado': agora.isoformat(timespec='seconds'), 'bolsa_em': em, 'trading': testes,
+                 'mercados': [{**m, 'analise': ativos[m['par']]} for m in lista] + da_bolsa, 'fontes': fontes + [crit['fonte']],
+                 'mercado_a_subir': crit['mercado_a_subir'], 'comissao_teste': COMISSAO_PCT,
+                 'contexto': {**mercado.contexto(), 'bolsa': bolsa.contexto(da_bolsa)}},
         'noticias': n,
         'oportunidades': analise.oportunidades(lista),
         'fontes': noticias._ultimo_bom,
         **{'fechos:' + m['par']: velas for m in lista if (velas := _velas(m['par']))},
+        **fechos_bolsa,
     }
 
 
@@ -57,11 +73,15 @@ if __name__ == '__main__':
     else:
         from cf import CF
         cf = CF()
-        antes = cf.query("select valor from cripto_analise where chave = 'fontes'")
-        tudo = recolher(json.loads(antes[0]['valor']) if antes else {})
-        # D1 e não KV: a KV grátis só aceita 1000 escritas por dia e o Bigodds precisa delas. Um só pedido: entra tudo ou nada.
-        linhas = [(k, json.dumps(v, ensure_ascii=False, separators=(',', ':'))) for k, v in tudo.items()][:45]
-        cf.query('insert or replace into cripto_analise(chave, valor) values ' + ','.join(['(?,?)'] * len(linhas)), [x for l in linhas for x in l])
+        antes = cf.query("select chave, valor from cripto_analise where chave in ('fontes', 'base')")
+        antes = {x['chave']: json.loads(x['valor']) for x in antes}
+        tudo = recolher(antes.get('fontes', {}), antes.get('base'))
+        # D1 e não KV: a KV grátis só aceita 1000 escritas por dia e o Bigodds precisa delas.
+        # Em grupos, porque a D1 aceita até 100 valores por pedido; a 'base' vai no último, quando o resto já está.
+        linhas = [(k, json.dumps(tudo[k], ensure_ascii=False, separators=(',', ':'))) for k in sorted(tudo, key=lambda k: k == 'base')]
+        for i in range(0, len(linhas), 40):
+            grupo = linhas[i:i + 40]
+            cf.query('insert or replace into cripto_analise(chave, valor) values ' + ','.join(['(?,?)'] * len(grupo)), [x for l in grupo for x in l])
     b = tudo['base']
-    print(f"cripto: {len(b['mercados'])} moedas, {sum(m['analise']['estado'] == 'cumpre' for m in b['mercados'])} passam nas regras, "
+    print(f"cripto: {len(b['mercados'])} ativos ({sum(m['classe'] != 'cripto' for m in b['mercados'])} da bolsa, sinais {sum(m['analise'].get('trading', {}).get('sinal', False) for m in b['mercados'])}), {sum(m['analise']['estado'] == 'cumpre' for m in b['mercados'])} passam nas regras, "
           f"{len(tudo['noticias']['itens'])} notícias, sem resposta: {tudo['noticias']['falhas'] + b['contexto']['falhas']}")

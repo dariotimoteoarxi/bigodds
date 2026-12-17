@@ -22,6 +22,7 @@
     <button data-vista="hoje">Hoje</button>
     <button data-vista="mercado">Mercado</button>
     <button data-vista="oportunidades"><span class="longo">Oportunidades para analisar</span><span class="curto">Analisar</span></button>
+    <button data-vista="trading">Trading</button>
     <button data-vista="plano"><span class="longo">O meu plano de investimento</span><span class="curto">Plano</span></button>
     <button data-vista="aprender">Aprender</button>
   </nav>
@@ -46,15 +47,22 @@
     <div class="linha-titulo"><h2>Notícias</h2>
       <label class="filtro">Mostrar <select id="filtro-noticias"><option value="alta">Importantes</option><option value="todas">Todas</option></select></label></div>
     <div id="noticias"></div>
-    <div class="linha-titulo"><h2>Mercados em euros</h2>
-      <label class="filtro">Mostrar <select id="filtro-mercados"><option value="liquidos">Com liquidez</option><option value="novos">Novos</option><option value="todos">Todos</option></select></label></div>
+    <div class="linha-titulo"><h2>Preços em euros</h2>
+      <label class="filtro">Mostrar <select id="filtro-mercados"><option value="etf">Fundos (ETF)</option><option value="acoes">Ações</option><option value="materias">Ouro e matérias-primas</option><option value="liquidos">Cripto com liquidez</option><option value="novos">Cripto nova</option><option value="todos">Toda a cripto</option></select></label></div>
     <div id="mercados"></div>
   </section>
 
   <section id="oportunidades" class="vista" hidden>
     <h2 class="titulo-vista">Oportunidades para analisar</h2>
-    <p class="muted">O que está diferente do habitual em cada ativo, com riscos, dados e simulação. Um sinal não é uma recomendação de compra.</p>
+    <p class="muted">Riscos, dados e simulação de cada ativo. Nada aqui é uma recomendação de compra.</p>
+    <label class="filtro">Mostrar <select id="filtro-classe"><option value="cripto">Cripto</option><option value="etf">Fundos (ETF)</option><option value="acoes">Ações</option><option value="materias">Ouro e matérias-primas</option></select></label>
     <div id="lista-oport"></div>
+  </section>
+
+  <section id="trading" class="vista" hidden>
+    <h2 class="titulo-vista">Trading</h2>
+    <p class="muted">Compras e vendas de dias ou semanas. Começa pelo treino: preços reais, dinheiro a fingir, separado do teu plano.</p>
+    <div id="trading-corpo"></div>
   </section>
 
   <section id="plano" class="vista" hidden>
@@ -77,11 +85,11 @@
 
   <section id="registar" class="vista" hidden>
     <h2>Registar decisão</h2>
-    <p class="muted">Copia da tua plataforma os valores reais da operação. Regista também quando decides não operar.</p>
+    <p class="muted">Copia da tua plataforma os valores reais da operação, em euros. Se pagaste em USDT ou dólares, converte para euros com o câmbio desse dia. Regista também quando decides não operar.</p>
     <form id="form-decisao" class="cartao formulario" novalidate>
       <label>O que fizeste
         <select name="tipo"><option value="compra">Comprei</option><option value="venda">Vendi</option><option value="nao_operar">Decidi não operar</option></select></label>
-      <label>Moeda em euros <input name="par" list="pares" placeholder="BTCEUR" autocomplete="off" autocapitalize="characters" required></label>
+      <label>Ativo <input name="par" list="pares" placeholder="BTC, NVIDIA ou VWCE" autocomplete="off" autocapitalize="characters" required></label>
       <datalist id="pares"></datalist>
       <label>Data e hora <input name="data" type="datetime-local"></label>
       <label class="op">Quantidade <input name="quantidade" inputmode="decimal" placeholder="0,00023"></label>
@@ -107,6 +115,28 @@
         <li>Vê a comissão e o mínimo antes de confirmar. Mudam de plataforma para plataforma.</li>
         <li>Faz primeiro um levantamento pequeno. Guarda os comprovativos: o banco pode perguntar a origem do dinheiro.</li>
       </ol>
+      <h3>Onde comprar: custos e licença</h3>
+      <table id="plataformas">
+        <tr><th>Cripto</th><th>Comissão por ordem</th><th>Comprar e vender 20 €</th><th>Licença europeia</th></tr>
+        <tr><td>Revolut X</td><td>0,09 %. Grátis nos primeiros 30 dias</td><td>0,04 €</td><td>Sim</td></tr>
+        <tr><td>Binance</td><td>0,10 %</td><td>0,04 €</td><td>Não. Funciona em Portugal</td></tr>
+        <tr><td>OKX</td><td>0,08 % a 0,20 %, conforme a conta</td><td>até 0,08 €</td><td>Sim</td></tr>
+        <tr><td>Bitvavo</td><td>0,15 % a 0,25 %</td><td>até 0,10 €</td><td>Sim</td></tr>
+        <tr><td>Kraken, compra simples</td><td>1 %, mas até 2 $ em compras pequenas</td><td>até cerca de 4 €</td><td>Sim</td></tr>
+        <tr><td>MEXC</td><td>0 % a 0,05 %</td><td>até 0,02 €</td><td><strong class="perda">Não. Na lista europeia de empresas não conformes</strong></td></tr>
+      </table>
+      <p><strong>MEXC:</strong> é a mais barata e a mais arriscada das que vi. Já deixou de servir a Holanda e a França. Portugal não está na lista de países proibidos das condições de 9/12/2026, mas a MEXC pode mudar essa lista quando quiser. Se tens lá dinheiro, testa já um levantamento pequeno.</p>
+      <table>
+        <tr><th>Ações e fundos</th><th>Comissão por ordem</th><th>Câmbio, se não for em euros</th></tr>
+        <tr><td>Trading 212</td><td>0 €</td><td>0,15 %</td></tr>
+        <tr><td>XTB</td><td>0 € até 100 000 € por mês</td><td>0,5 %</td></tr>
+        <tr><td>Lightyear</td><td>0 € em ETF, 1 € em ações em euros</td><td>0,35 %</td></tr>
+        <tr><td>Trade Republic</td><td>1 €. Planos automáticos grátis</td><td>Não confirmado</td></tr>
+      </table>
+      <p>Com 100 €, a comissão pesa muito: 1 € para comprar e 1 € para vender, em 20 €, são 10 % perdidos à partida. Escreve a da tua plataforma em Plano, Alterar limites. Uma comissão baixa não paga o risco de uma plataforma sem licença.</p>
+      <p class="muted">Consultado a 17/12/2026. Licenças: <a href="https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica" target="_blank" rel="noopener">registo da ESMA</a>. Comissões: páginas da Binance, Bitvavo, Kraken, MEXC, Revolut, Trading 212, XTB e Lightyear. OKX e Trade Republic vêm de outros sites. Nas corretoras de ações, confirma o registo na CMVM. Os preços mudam: vê-os antes de abrir conta. Não recebo nada de nenhuma.</p>
+      <h3>Se não queres arriscar perder</h3>
+      <p>Os <a href="https://www.igcp.pt/pt/noticias/taxas-de-juro-dos-certificados-de-aforro-das-series-b-d-e-e-f-em-dezembro-de-2026" target="_blank" rel="noopener">Certificados de Aforro</a> são dívida do Estado português e o preço não oscila. Em dezembro de 2026 pagam 2,5 % por ano, cerca de 1,8 % depois de imposto: 1,80 € por ano em 100 €. Rende pouco, mas serve de comparação: só vale a pena arriscar se esperares ganhar bastante mais.</p>
       <h3>Binance e União Europeia</h3>
       <p><strong>A Binance continua a funcionar em Portugal</strong>, mas não tem a licença europeia de criptoativos (MiCA): retirou o pedido na Grécia em junho de 2026 e diz que vai pedir noutro país. As restrições de julho foram para contas de França, Itália, Espanha, Polónia, Bélgica e Suécia. As contas portuguesas são servidas pela entidade de Abu Dhabi, fora das proteções europeias ao cliente, e isso pode mudar. Segue os avisos da Binance na tua conta.</p>
       <p class="muted">Fontes: <a href="https://www.binance.com/en/blog/regulation/4457979419755346760" target="_blank" rel="noopener">comunicado da Binance</a>, registo da ESMA de 10/12/2026 e <a href="https://mundofinanceiro.pt/a-binance-vai-deixar-de-funcionar-em-portugal/" target="_blank" rel="noopener">Mundo Financeiro</a>. Consultadas a 17/12/2026.</p>
@@ -116,6 +146,8 @@
         <tr><th>Situação</th><th>Imposto</th></tr>
         <tr><td>Vender por euros com menos de 365 dias</td><td>28 % sobre o ganho líquido do ano</td></tr>
         <tr><td>Vender por euros com 365 dias ou mais</td><td>Excluído, com exceções (por exemplo, contraparte em país sem acordo fiscal)</td></tr>
+        <tr><td>Vender ações ou ETF</td><td>28 % sobre o ganho líquido do ano. Se guardaste mais de 2 anos, 10 % do ganho não conta; a partir de 5 anos, 20 %; a partir de 8 anos, 30 %</td></tr>
+        <tr><td>Receber dividendos</td><td>28 %. Nas empresas estrangeiras pode haver também imposto no país delas</td></tr>
         <tr><td>Trocar cripto por cripto</td><td>Não há imposto na troca; o custo original passa para a nova moeda</td></tr>
         <tr><td>Levantar euros já vendidos</td><td>O levantamento em si não é uma venda</td></tr>
       </table>
@@ -124,6 +156,7 @@
       <p class="muted">Fonte: Código do IRS, artigos 10.º, 43.º, 55.º e 72.º, consultados a 17/12/2026 no <a href="https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/cirs_rep/Pages/irs10.aspx" target="_blank" rel="noopener">Portal das Finanças</a>. Anexos e prazos de entrega não foram confirmados em fonte oficial: confirma com um contabilista.</p>
       <h3>Quanto pagaria?</h3>
       <form id="form-imposto" class="formulario">
+        <label>Tipo <select name="tipo"><option value="cripto">Cripto</option><option value="bolsa">Ações ou ETF</option></select></label>
         <label>Ganho na venda (€) <input name="ganho" inputmode="decimal" value="50"></label>
         <label>Perdas do mesmo ano (€) <input name="perdas" inputmode="decimal" value="0"></label>
         <label>Dias entre compra e venda <input name="dias" inputmode="numeric" value="90"></label>
@@ -134,7 +167,7 @@
       <h3>E se tivesse investido um pouco todas as semanas?</h3>
       <p class="muted">Compara, com preços reais do passado, comprar aos poucos e comprar tudo no início.</p>
       <form id="form-periodico" class="simular">
-        <label>Ativo <select name="par"><option value="BTCEUR">Bitcoin</option><option value="ETHEUR">Ethereum</option><option value="SOLEUR">Solana</option><option value="XRPEUR">XRP</option></select></label>
+        <label>Ativo <select name="par"><option value="BTCEUR">Bitcoin</option><option value="ETHEUR">Ethereum</option><option value="SOLEUR">Solana</option><option value="XRPEUR">XRP</option><option value="VWCE.EUR">Fundo do mundo inteiro</option><option value="SXR8.EUR">Fundo dos EUA (S&amp;P 500)</option><option value="SXRV.EUR">Fundo de tecnologia (Nasdaq)</option><option value="OURO.EUR">Ouro</option><option value="NVDA.EUR">NVIDIA</option><option value="AAPL.EUR">Apple</option></select></label>
         <label>Por semana (€) <input name="montante" inputmode="decimal" value="5"></label>
         <label>Semanas <select name="semanas"><option>12</option><option>26</option><option selected>52</option><option>104</option></select></label>
         <button class="secundario">Calcular</button>
@@ -143,7 +176,7 @@
     </article>
   </section>
 </main>
-<footer class="muted">Ferramenta educativa. Não é aconselhamento financeiro nem fiscal. Podes perder todo o dinheiro investido em cripto. Preços: API pública da Binance. <button class="ligacao" id="sair">Sair desta conta</button></footer>
+<footer class="muted">Ferramenta educativa. Não é aconselhamento financeiro nem fiscal. Podes perder todo o dinheiro que investires. Preços: Binance (cripto) e Yahoo Finance (bolsa, com atraso). <button class="ligacao" id="sair">Sair desta conta</button></footer>
 <script src="app.js"></script>
 </body>
 </html>

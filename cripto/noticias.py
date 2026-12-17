@@ -22,6 +22,20 @@ FEEDS = {
     'Decrypt': 'https://decrypt.co/feed',
     'ESMA (regulador europeu)': 'https://www.esma.europa.eu/rss.xml',
 }
+FEEDS_BOLSA = {
+    'ECO': 'https://eco.sapo.pt/feed/',
+    'Jornal de Negócios': 'https://www.jornaldenegocios.pt/rss',
+    'BCE': 'https://www.ecb.europa.eu/rss/press.html',
+    'Reserva Federal (EUA)': 'https://www.federalreserve.gov/feeds/press_monetary.xml',
+}
+EMPRESAS = {'nvidia': 'NVDA', 'apple': 'AAPL', 'microsoft': 'MSFT', 'amazon': 'AMZN', 'alphabet': 'GOOGL', 'google': 'GOOGL', 'meta platforms': 'META',
+            'facebook': 'META', 'tesla': 'TSLA', 'broadcom': 'AVGO', 'netflix': 'NFLX', 'palantir': 'PLTR', 'eli lilly': 'LLY', 'jpmorgan': 'JPM', 'visa inc': 'V',
+            'coca-cola': 'KO', 'berkshire': 'BRKB', 'asml': 'ASML', 'sap se': 'SAP', 'siemens': 'SIE', 'allianz': 'ALV', 'lvmh': 'LVMH', 'novo nordisk': 'NOVO',
+            'airbus': 'AIR', 'rheinmetall': 'RHM', 'edp renováveis': 'EDPR', 'edp': 'EDP', 'galp': 'GALP', 'jerónimo martins': 'JMT', 'bcp': 'BCP',
+            'ouro': 'OURO', 'prata': 'PRATA', 'petróleo': 'PETROLEO', 'cobre': 'COBRE', 'platina': 'PLATINA'}
+JUROS = r'taxas? de juro|interest rate decision|monetary policy decision|fomc statement|decisões de política monetária'
+EMPRESA_MAL = r'fal[êe]ncia|insolv|fraude|profit warning|investiga(?:ção|da)|afunda|tomba'
+BOLSA = r'\bbolsas?\b|\bpsi\b|wall street|ações|dividendo|lucros?\b|investidor|\bbce\b|\bfed\b|euribor|inflação|\betfs?\b'
 # (tema, importância, palavras). A primeira que encaixa decide o tema.
 TEMAS = [
     ('Segurança', 'alta', ('hack', 'exploit', 'stolen', 'breach', 'drained', 'attacker', 'phishing', 'rug pull', 'insolv', 'bankrupt')),
@@ -112,15 +126,38 @@ def feed(nome, url, simbolos):
     return out
 
 
+def feed_bolsa(nome, url):
+    """Só fica o que fala de mercados, de juros ou de um ativo da lista: os jornais publicam de tudo."""
+    out = []
+    for i in list(ET.fromstring(externo.obter(url, ttl=900)).iter('item'))[:40]:
+        titulo = html.unescape(i.findtext('title') or '').strip()
+        resumo = re.sub(r'<[^>]+>', ' ', html.unescape(i.findtext('description') or ''))[:400]
+        link, t = (i.findtext('link') or '').strip(), f'{titulo} {resumo}'.lower()
+        if not titulo or not link.startswith('https://'):
+            continue
+        ativos = sorted({b for p, b in EMPRESAS.items() if re.search(r'(?<!\w)' + re.escape(p) + r'(?!\w)', titulo.lower())})
+        banco = nome in ('BCE', 'Reserva Federal (EUA)')
+        data = _data_iso(texto=i.findtext('pubDate'))
+        if banco and (not re.search(JUROS, t) or (data or '') < (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=10)).isoformat()):
+            continue  # dos bancos centrais, só as decisões de juros recentes
+        if not (banco or ativos or re.search(BOLSA, titulo.lower())):
+            continue
+        tema, imp = ('Juros', 'alta') if banco else ('Empresas', 'alta' if re.search(EMPRESA_MAL, titulo.lower()) else 'media') if ativos else ('Bolsa', 'media')
+        out.append({'titulo': titulo, 'link': link, 'fonte': nome, 'data': data, 'tema': tema, 'importancia': imp,
+                    'ativos': ativos, 'pares': []})
+    return out
+
+
 _ultimo_bom = {}  # por fonte: se falhar, mantém-se o que se sabia (um delisting não desaparece)
 
 
 def noticias(simbolos=(), meus=()):
     """Todas as novidades, das mais importantes para as menos; sobe a importância do que toca nos teus ativos."""
     simbolos, meus = set(simbolos), set(meus)
-    tarefas = {'Binance (anúncios oficiais)': binance, **{n: (lambda n=n, u=u: feed(n, u, simbolos)) for n, u in FEEDS.items()}}
+    tarefas = {'Binance (anúncios oficiais)': binance, **{n: (lambda n=n, u=u: feed(n, u, simbolos)) for n, u in FEEDS.items()},
+               **{n: (lambda n=n, u=u: feed_bolsa(n, u)) for n, u in FEEDS_BOLSA.items()}}
     itens, falhas = [], []
-    with ThreadPoolExecutor(5) as ex:
+    with ThreadPoolExecutor(9) as ex:
         futuros = {n: ex.submit(f) for n, f in tarefas.items()}
         for nome, fut in futuros.items():
             try:
@@ -138,7 +175,7 @@ def noticias(simbolos=(), meus=()):
     itens.sort(key=lambda i: (i['data'] or ''), reverse=True)
     itens.sort(key=lambda i: ordem[i['importancia']])
     return {'itens': itens, 'falhas': falhas,
-            'nota': 'Títulos na língua original. A importância é calculada por regras simples (tema, ativos teus); lê sempre a fonte.'}
+            'nota': 'Títulos na língua em que foram publicados. A importância é calculada por regras simples (tema, ativos teus); lê sempre a fonte.'}
 
 
 def delistings(itens):

@@ -17,14 +17,16 @@ export const SCHEMA = [
 
 const TETO_CAPITAL = 100;  // capital inicial máximo definido pelo utilizador; subir exige mudar o código
 const LIMITES = { capital_inicial: 100, max_por_operacao: 20, exposicao_max: 60, perda_max_por_operacao: 2, perda_max_mensal: 10,
-                  max_operacoes_semana: 3, comissao_pct: 0.4 };
+                  max_operacoes_semana: 3, comissao_pct: 0.4, comissao_bolsa_eur: 1 };
 const NOMES_LIMITES = { capital_inicial: 'O capital inicial', max_por_operacao: 'O máximo por compra', exposicao_max: 'O máximo investido',
-  perda_max_por_operacao: 'A perda máxima por compra', perda_max_mensal: 'A perda máxima por mês', max_operacoes_semana: 'O número de operações', comissao_pct: 'A comissão' };
+  perda_max_por_operacao: 'A perda máxima por compra', perda_max_mensal: 'A perda máxima por mês', max_operacoes_semana: 'O número de operações', comissao_pct: 'A comissão da cripto', comissao_bolsa_eur: 'A comissão da bolsa' };
 export const MODOS = {
   manual: { nome: 'Manual assistido', descricao: 'Análise, simulação e registo. Todas as ordens são colocadas por ti na tua plataforma.' },
   semiautomatico: { nome: 'Semiautomático', descricao: 'A aplicação prepara propostas; cada uma só segue após confirmação individual.' },
   automatico: { nome: 'Automático', descricao: 'Estratégias documentadas a correr dentro de limites. Desativado por defeito.' },
 };
+const TREINO = ' #treino';  // a conta de treino é outro dono: nunca se mistura com o plano real
+const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
 const MINIMO_ORDEM = 5, DIAS = 864e5, HORAS_VALIDA = 12;
 
 const mau = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }); };
@@ -38,10 +40,16 @@ const lisboa = t => new Date(t).toLocaleString('sv-SE', { timeZone: 'Europe/Lisb
 const dias = (a, b) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / DIAS);
 const mais = (dia, n) => new Date(Date.parse(dia) + n * DIAS).toISOString().slice(0, 10);
 
+// BTCEUR é cripto; NVDA.EUR é da bolsa (ações, ETF, matérias-primas). O ponto evita confundir siglas iguais.
+const eCripto = par => !par.includes('.');
+export const sigla = par => par.replace(/\.?EUR$/, '');
+// Comissão de uma ordem: percentagem na cripto, valor fixo na corretora de bolsa.
+const comissao = (lim, par, valor) => eCripto(par) ? valor * lim.comissao_pct / 100 : Math.min(valor, lim.comissao_bolsa_eur);
+
 function validarPar(par) {
-  if (!/^[A-Z0-9]{2,15}EUR$/.test(par)) mau('Moeda inválida: escreve-a com EUR no fim (ex.: BTCEUR).');
-  const base = par.slice(0, -3);
-  if (!['JUP', 'SYRUP'].includes(base) && /.(UP|DOWN|BULL|BEAR)$/.test(base)) mau(`${par} é um token alavancado: proibido nesta fase.`);
+  if (!/^[A-Z0-9]{1,15}\.?EUR$/.test(par)) mau('Não conheço esse ativo: escolhe-o na lista.');
+  const base = sigla(par);
+  if (eCripto(par) && !['JUP', 'SYRUP'].includes(base) && /.(UP|DOWN|BULL|BEAR)$/.test(base)) mau(`${par} é um token alavancado: proibido nesta fase.`);
 }
 function numero(v, nome, obrigatorio = true) {
   if (v === undefined || v === null || v === '') return obrigatorio ? mau(`Falta ${nome}.`) : null;
@@ -68,7 +76,7 @@ export function fifo(decs) {
       l.quantidade -= q; falta -= q;
       if (l.quantidade <= 1e-12) fila.shift();
     }
-    if (falta > 1e-9) mau(`Em ${d.data.slice(0, 10)} venderias ${String(d.quantidade).replace('.', ',')} ${d.par.slice(0, -3)} sem os ter comprado antes.`);
+    if (falta > 1e-9) mau(`Em ${d.data.slice(0, 10)} venderias ${String(d.quantidade).replace('.', ',')} ${sigla(d.par)} sem os ter comprado antes.`);
     const custo = soma(partes.map(p => p.custo));
     vendas.push({ data: d.data, par: d.par, preco: d.preco, resultado: receita - custo, partes });
   }
@@ -101,8 +109,9 @@ export function verificarLimites(lim, c, montante) {
 // A perda aceite encolhe quando a banca encolhe e nunca passa do limite definido.
 export const perdaAceite = (lim, c) => Math.max(0, Math.min(1, (lim.capital_inicial + c.realizado) / lim.capital_inicial) * lim.perda_max_por_operacao);
 // Quanto pôr para que uma descida forte, com comissões, custe no máximo a perda aceite.
-export function montantePorRisco(lim, c, queda, ...tetos) {
-  const m = Math.min(perdaAceite(lim, c) / (queda + 2 * lim.comissao_pct / 100), lim.max_por_operacao, lim.exposicao_max - c.investido,
+export function montantePorRisco(lim, c, queda, par, ...tetos) {
+  const aceite = perdaAceite(lim, c);
+  const m = Math.min(eCripto(par) ? aceite / (queda + 2 * lim.comissao_pct / 100) : Math.max(0, aceite - 2 * lim.comissao_bolsa_eur) / Math.max(queda, 0.001), lim.max_por_operacao, lim.exposicao_max - c.investido,
                      lim.capital_inicial + c.realizado - c.investido, ...tetos);
   return m >= MINIMO_ORDEM ? Math.floor(m * 100) / 100 : 0;
 }
@@ -133,22 +142,22 @@ export function evolucao(lim, decs, velas, hoje) {
       ultimo[d.par] ??= d.preco;
     }
     let v = livre;
-    for (const par in qtds) { ultimo[par] = velas[par]?.[dia] ?? ultimo[par]; v += qtds[par] * ultimo[par] * (1 - lim.comissao_pct / 100); }
+    for (const par in qtds) { ultimo[par] = velas[par]?.[dia] ?? ultimo[par]; const x = qtds[par] * ultimo[par]; if (x > 1e-9) v += x - comissao(lim, par, x); }
     serie.push({ data: dia, valor: r2(v) });
   }
   return serie;
 }
 
-export function periodico(fechos, montante, semanas, taxa) {
+export function periodico(fechos, montante, semanas, custo, passo = 7) {  // passo: 7 dias na cripto, 5 de bolsa
   let qtd = 0, pior = 0;
   const serie = [];
   for (let s = 0; s < semanas; s++) {
-    qtd += montante * (1 - taxa) / fechos[s * 7];
-    const investido = montante * (s + 1), valor = qtd * fechos[s * 7] * (1 - taxa);
+    qtd += (montante - custo(montante)) / fechos[s * passo];
+    const investido = montante * (s + 1), bruto = qtd * fechos[s * passo], valor = bruto - custo(bruto);
     pior = Math.min(pior, valor - investido);
     serie.push({ semana: s + 1, investido, valor: r2(valor) });
   }
-  const total = montante * semanas, final = fechos.at(-1), aos = qtd * final * (1 - taxa), uma = total * (1 - taxa) / fechos[0] * final * (1 - taxa);
+  const total = montante * semanas, final = fechos.at(-1), vende = x => x - custo(x), aos = vende(qtd * final), uma = vende((total - custo(total)) / fechos[0] * final);
   return { investido: total, compras: semanas, periodico: { valor_final: r2(aos), resultado: r2(aos - total), pior_momento: r2(Math.min(pior, aos - total)) },
            de_uma_vez: { valor_final: r2(uma), resultado: r2(uma - total) }, serie,
            nota: 'Resultados passados não garantem resultados futuros. Serve para perceber o efeito do momento de entrada e dos custos.' };
@@ -160,7 +169,11 @@ export function periodico(fechos, montante, semanas, taxa) {
 async function analise(env, ...chaves) {
   const r = await env.DB.prepare(`select chave, valor from cripto_analise where chave in (${chaves.map(() => '?').join(',') || 'null'})`).bind(...chaves).all();
   const a = Object.fromEntries(r.results.map(x => [x.chave, JSON.parse(x.valor)]));
-  if (a.base) a.base.velha = Date.now() - Date.parse(a.base.gerado) > HORAS_VALIDA * 36e5;  // análise parada: não serve para decidir
+  const velho = t => !(Date.now() - Date.parse(t) <= HORAS_VALIDA * 36e5);
+  if (a.base) {
+    a.base.velha = velho(a.base.gerado);  // análise parada: não serve para decidir
+    for (const m of a.base.mercados) m.velho = !!m.visto_em && velho(m.visto_em);  // a bolsa tem fonte própria, que pode falhar sozinha
+  }
   return a;
 }
 // Preços do momento enviados pelo telemóvel; só entram nas contas de quem os envia.
@@ -174,8 +187,9 @@ function livros(base, pares, vivos) {
   const p = {};
   let de = null;
   for (const m of base?.mercados || []) if (pares.includes(m.par)) {
-    if (Object.hasOwn(vivos, m.par)) p[m.par] = vivos[m.par];
-    else { p[m.par] = { bid: m.preco, ask: m.preco }; de = base.gerado; }
+    if (m.velho) continue;
+    if (eCripto(m.par) && Object.hasOwn(vivos, m.par)) p[m.par] = vivos[m.par];
+    else { p[m.par] = { bid: m.preco, ask: m.preco }; if (eCripto(m.par)) de = base.gerado; }  // os da bolsa são sempre os da análise
   }
   return { de, p };
 }
@@ -183,7 +197,7 @@ function livros(base, pares, vivos) {
 async function ler(env, dono) {
   const [d, l] = await Promise.all([
     env.DB.prepare('select * from cripto_decisoes where dono=? order by data, id').bind(dono).all(),
-    env.DB.prepare('select chave, valor from cripto_config where dono=?').bind(dono).all()]);
+    env.DB.prepare('select chave, valor from cripto_config where dono=?').bind(dono.replace(TREINO, '')).all()]);  // o treino usa os teus limites
   const todas = d.results, decs = todas.filter(x => !x.anulada), agora = lisboa(Date.now());
   const lim = { ...LIMITES, ...Object.fromEntries(l.results.map(x => [x.chave, x.valor])) };
   return { todas, decs, lim, agora, c: carteira(decs, agora), versao: todas.length + todas.filter(x => x.anulada).length };
@@ -201,9 +215,9 @@ async function estadoPlano(env, dono, b, e, vivos) {
   const { lim, c, decs, todas } = e, pares = Object.keys(c.abertas), L = livros(b, pares, vivos), sem = [];
   let aberto = 0;
   const posicoes = pares.map(par => {
-    const p = { par, ...c.abertas[par] }, bid = L.p[par]?.bid;
-    if (!(bid > 0)) { sem.push(par.slice(0, -3)); return p; }  // uma moeda sem preço não pode esconder as outras
-    const valor = p.quantidade * bid * (1 - lim.comissao_pct / 100);
+    const p = { par, nome: b?.mercados.find(m => m.par === par)?.nome, ...c.abertas[par] }, bid = L.p[par]?.bid;
+    if (!(bid > 0)) { sem.push(sigla(par)); return p; }  // um ativo sem preço não pode esconder as outras
+    const bruto = p.quantidade * bid, valor = bruto - comissao(lim, par, bruto);
     aberto += valor - p.custo;
     return { ...p, preco_atual: bid, valor_liquido: valor, resultado_eur: valor - p.custo };
   });
@@ -226,12 +240,14 @@ export function alertas(p, b, n) {
   if (p.erro_precos) poe('alta', p.erro_precos, p.sem_preco.length ? 'semPreco:' + p.sem_preco.join() : undefined);
   if (!b || b.velha) poe('alta', 'A análise do mercado está parada há horas. Não decidas com base nela.', p.posicoes.length ? 'parada' : undefined);
   for (const x of p.posicoes) {
-    const m = b?.mercados.find(y => y.par === x.par), a = m?.analise, nome = x.par.slice(0, -3);
+    const m = b?.mercados.find(y => y.par === x.par), a = m?.analise, nome = sigla(x.par);
     if (x.preco_atual && x.stop && x.preco_atual <= x.stop) poe('alta', `${nome}: o preço (${eur(x.preco_atual)}) chegou ao preço a que decidiste sair (${eur(x.stop)}). Revê a posição como planeaste.`, 'saida:' + nome);
     else if (x.preco_atual && x.stop && x.preco_atual <= x.stop * 1.03) poe('media', `${nome}: está a menos de 3 % do preço a que decidiste sair (${eur(x.stop)}).`, 'perto:' + nome);
-    if (a?.media50 && a.fecho < a.media50) poe('media', `${nome}: fechou abaixo do preço médio dos últimos 50 dias. Nas regras da app, isto é sinal de saída.`, 'media50:' + nome);
+    if (eCripto(x.par) && a?.media50 && a.fecho < a.media50) poe('media', `${nome}: fechou abaixo do preço médio dos últimos 50 dias. Nas regras da app, isto é sinal de saída.`, 'media50:' + nome);
+    if (a?.trading?.sair && x.stop) poe('media', `${nome}: fechou abaixo do mínimo dos 10 dias anteriores. Se compraste para trading, é sinal de saída.`, 'minimo10:' + nome);
+    if (m?.analise?.guardar && Math.abs(m.var24h) > 0.35) poe('media', `${nome}: o preço mudou muito de um dia para o outro. Pode ser um desdobramento de ações: confirma na corretora.`, 'salto:' + nome);
     if (!x.stop) poe('media', `${nome}: não definiste a que preço sais se correr mal.`);
-    if (m?.delisting || n.itens.some(i => i.tema === 'Delisting na Binance' && i.teus_ativos.includes(nome))) poe('alta', `A Binance anunciou a saída de ${nome}. Revê a posição antes da data indicada.`, 'delisting:' + nome);
+    if (m?.delisting || eCripto(x.par) && n.itens.some(i => i.tema === 'Delisting na Binance' && i.teus_ativos.includes(nome))) poe('alta', `A Binance anunciou a saída de ${nome}. Revê a posição antes da data indicada.`, 'delisting:' + nome);
   }
   if (n.falhas.some(f => f.startsWith('Binance') || f === 'Notícias')) poe('media', 'Não consegui verificar agora que moedas vão sair da Binance.');
   for (const i of n.itens.filter(i => i.teus_ativos.length && i.grave && i.tema !== 'Delisting na Binance').slice(0, 3)) poe('media', `Notícia sobre ${i.teus_ativos.join(', ')}: ${i.titulo}`, 'noticia:' + i.titulo.slice(0, 80));
@@ -243,18 +259,22 @@ export function alertas(p, b, n) {
 export async function hoje(env, dono, vivos) {
   const [{ base: b, noticias: n }, e] = await Promise.all([analise(env, 'base', 'noticias'), ler(env, dono)]), { lim, c, decs, agora } = e;
   const L = livros(b, (b?.mercados || []).map(m => m.par), vivos);
-  const nov = novidades(n, Object.keys(c.abertas).map(p => p.slice(0, -3))), p = await estadoPlano(env, dono, b, e, vivos);
+  const nov = novidades(n, Object.keys(c.abertas).map(sigla)), p = await estadoPlano(env, dono, b, e, vivos);
   const banca = p.capital.disponivel + soma(p.posicoes.map(x => x.valor_liquido ?? x.custo)), pausa = verificarLimites(lim, c, 0);
   let crit = null;
   if (b && !b.velha) {
     crit = { mercado_a_subir: b.mercado_a_subir, comissao_teste: b.comissao_teste, ativos: b.mercados.map(m => {
-      const a = m.analise, preco = L.p[m.par]?.ask || m.preco, r = { par: m.par, base: m.base, preco, var24h: m.var24h, estado: a.estado, motivos: a.motivos };
+      const a = m.analise, preco = L.p[m.par]?.ask || m.preco, r = { par: m.par, base: m.base, classe: m.classe || 'cripto', nome: m.nome, preco, var24h: m.var24h, estado: a.estado, motivos: a.motivos };
+      if (m.velho) return { ...r, estado: 'evitar', motivos: ['Sem preços recentes desta bolsa: não decidas com base nele.'] };
+      const se = a.queda ? montantePorRisco(lim, c, a.queda, m.par) : 0;
+      if (a.guardar) return { ...r, risco: a.risco, guardar: a.guardar, isin: m.isin, dia: m.dia, stop: preco * (1 - a.queda), montante: pausa.length ? 0 : se, comissao: lim.comissao_bolsa_eur };
       if (!a.regras) return r;
-      const se = montantePorRisco(lim, c, a.queda);
       return { ...r, regras: a.regras, passado: a.passado, media50: a.media50, stop: preco * (1 - a.queda), montante: a.estado === 'cumpre' && !pausa.length ? se : 0, montante_se_cumprisse: se,
                intervalo7: { baixo: preco * (1 - a.queda), alto: preco / (1 - a.queda) } };
     }) };
-    const ordem = { cumpre: 0, esperar: 1, evitar: 2 }, certas = a => (a.regras || []).filter(r => r.ok).length;
+    const ordem = { cumpre: 0, esperar: 1, sem: 2, evitar: 3 }, certas = a => (a.regras || []).filter(r => r.ok).length;
+    const testadas = crit.ativos.filter(x => x.passado);
+    crit.teste = { ativos: testadas.length, ganham: testadas.filter(x => x.passado.resultado > 0).length };
     crit.ativos.sort((x, y) => ordem[x.estado] - ordem[y.estado] || certas(y) - certas(x));
   }
   const pares = [...new Set(decs.filter(d => d.tipo !== 'nao_operar').map(d => d.par))].slice(-30), f = await analise(env, ...pares.map(x => 'fechos:' + x));
@@ -265,7 +285,47 @@ export async function hoje(env, dono, vivos) {
   return { banca: { atual: banca, inicial: lim.capital_inicial, investido: c.investido, disponivel: p.capital.disponivel, serie }, limites: lim, perdas_mes: c.perdas_mes,
            operacoes_7d: c.operacoes_7d, criterios: crit, perda_aceite: perda, risco_pct: banca > 0 ? perda / banca : 0, contexto: b?.contexto || {}, atualizado: b?.gerado || null, precos_de: L.de,
            alertas: alertas(p, b, nov), noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
-           bloqueios: pausa, primeira_vez: !e.todas.length };
+           sinais: sinaisTrading(b, lim, c).lista.filter(s => s.compensa && s.montante && !pausa.length), bloqueios: pausa, primeira_vez: !e.todas.length };
+}
+
+// ---------- trading (curto prazo) e conta de treino ----------
+
+// Sinais de hoje, só nas classes em que a estratégia passou no teste do histórico, refeito em cada análise (bolsa.py).
+function sinaisTrading(b, lim, c) {
+  const t = b?.trading || {};
+  if (!b || b.velha) return { testes: t, lista: [] };
+  return { testes: t, lista: b.mercados.filter(m => !m.velho && m.analise.trading?.sinal && t[m.classe]?.aprovada).map(m => {
+    const a = m.analise, montante = montantePorRisco(lim, c, a.queda, m.par), valor = montante || lim.max_por_operacao, custo = comissao(lim, m.par, valor);
+    return { par: m.par, base: m.base, nome: m.nome, classe: m.classe, isin: m.isin, preco: m.preco, dia: a.trading.dia, maximo20: a.trading.maximo20, minimo10: a.trading.minimo10, stop: m.preco * (1 - a.queda),
+             montante, compensa: custo / valor <= CUSTO_TRADING, custo_ida_volta: r2(2 * custo), media_eur: r2(valor * t[m.classe].media), valor };
+  }) };
+}
+async function trading(env, dono, vivos) {
+  const { base: b } = await analise(env, 'base'), e = await ler(env, dono), et = await ler(env, dono + TREINO), p = await estadoPlano(env, dono + TREINO, b, et, vivos);
+  const investido = soma(p.posicoes.map(x => x.valor_liquido ?? x.custo)), f = Object.fromEntries((b?.mercados || []).map(m => [m.par, m]));
+  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null,
+    treino: { banca: r2(p.capital.disponivel + investido), inicial: p.capital.inicial, disponivel: p.capital.disponivel, desempenho: p.desempenho, erro_precos: p.erro_precos,
+      posicoes: p.posicoes.map(x => ({ ...x, base: sigla(x.par), nome: f[x.par]?.nome, sair: x.stop && x.preco_atual <= x.stop ? 'Chegou ao teu preço de saída.' : f[x.par]?.analise.trading?.sair ? 'Fechou abaixo do mínimo de 10 dias: sinal de saída.' : null })),
+      fechadas: et.c.vendas.slice(-10).toReversed().map(v => ({ data: v.data, base: sigla(v.par), resultado: r2(v.resultado) })) },
+    ativos: (b?.mercados || []).filter(m => !m.velho && !m.delisting && m.analise.queda).map(m => ({ par: m.par, base: m.base, nome: m.nome, classe: m.classe || 'cripto' })) };
+}
+// Compra ou vende a fingir ao preço do momento. Passa pelas mesmas validações do plano real, noutra conta.
+async function treinar(env, dono, d, vivos) {
+  const conta = dono + TREINO, par = String(d.par ?? '').toUpperCase();
+  if (d.acao === 'recomecar') { await env.DB.prepare('delete from cripto_decisoes where dono=?').bind(conta).run(); return { ok: true }; }
+  if (!['comprar', 'vender'].includes(d.acao)) mau('Diz se queres comprar ou vender.');
+  validarPar(par);
+  const { base: b } = await analise(env, 'base'), { lim, c } = await ler(env, conta), m = b?.mercados.find(x => x.par === par), l = livros(b, [par], vivos).p[par];
+  if (!m || !l || b.velha) mau('Sem preço atual para este ativo. Tenta daqui a pouco.');
+  if (d.acao === 'vender') {
+    const p = c.abertas[par] || mau('Não tens este ativo no treino.');
+    return registar(env, conta, { tipo: 'venda', par, quantidade: p.quantidade, preco: l.bid, comissao_eur: comissao(lim, par, p.quantidade * l.bid), justificacao: 'Treino' });
+  }
+  const montante = numero(d.montante, 'o montante'), taxa = comissao(lim, par, montante), livre = lim.capital_inicial + c.realizado - c.investido;
+  if (!(montante >= 1)) mau('O mínimo é 1 €.');
+  if (montante > livre + 1e-9) mau(`No treino só tens ${eur(livre)} por investir.`);
+  if (taxa >= montante) mau('A comissão levava o dinheiro todo. Muda-a em Plano, se a tua corretora cobrar menos.');
+  return registar(env, conta, { tipo: 'compra', par, quantidade: (montante - taxa) / l.ask, preco: l.ask, comissao_eur: taxa, stop: m.analise.queda ? l.ask * (1 - m.analise.queda) : null, justificacao: 'Treino' });
 }
 
 // ---------- avisos no telemóvel (ntfy.sh, como no Bigodds) ----------
@@ -277,6 +337,7 @@ export function avisosNovos(h, vistos, agora, hora) {
   const lista = h.alertas.filter(a => a.chave).map(a => ({ ...a, urgente: urgente(a), titulo: urgente(a) ? 'Crypto Mentor: urgente' : 'Crypto Mentor' }));
   if (h.criterios && !h.bloqueios.length) for (const a of h.criterios.ativos.filter(a => a.estado === 'cumpre' && a.montante))
     lista.push({ chave: 'regras:' + a.base, titulo: 'Crypto Mentor', texto: `${a.base} passou a cumprir as regras. Não garante ganho: vê na app o risco e quanto pôr, no máximo, antes de decidir.` });
+  for (const s of h.sinais || []) lista.push({ chave: 'trading:' + s.base, titulo: 'Crypto Mentor: trading', texto: `${s.nome}: sinal de compra de curto prazo. Sai se descer até ${eur(s.stop)}. Na maioria das vezes estes sinais perdem um pouco: vê na app antes de decidir.` });
   const novos = [], depois = Object.fromEntries(Object.entries(vistos).filter(([, v]) => agora - v.ultimo < 3 * DIAS));  // volta a avisar se a situação desaparecer 3 dias
   for (const a of lista) {
     const v = depois[a.chave];
@@ -304,35 +365,42 @@ async function simular(env, dono, q, vivos) {
   if (!(montante > 0 && montante < 1e6) || (limite !== null && !(limite > 0 && limite < 1e9))) mau('Montante e preço têm de ser números positivos.');
   validarPar(par);
   const [{ base: b }, { lim, c }] = await Promise.all([analise(env, 'base'), ler(env, dono)]), m = b?.mercados.find(x => x.par === par), a = m?.analise;
-  if (!m || !a.queda) mau('Não há dados suficientes para simular esta moeda.');
+  if (!m || !a.queda || m.velho) mau('Não há dados suficientes para simular este ativo.');
   if (m.delisting) mau(`A Binance anunciou a saída de ${m.base}: a simulação de compra está bloqueada.`);
-  const L = livros(b, [par], vivos), { bid, ask } = L.p[par], taxa = lim.comissao_pct / 100;
+  const L = livros(b, [par], vivos), { bid, ask } = L.p[par], cripto = eCripto(par), custo = v => comissao(lim, par, v);
   const preco = limite ? arredondarAbaixo(limite, m.filtros.tick) : ask;
-  if (!(preco > 0 && bid > 0 && ask >= bid)) mau('Sem preço válido para esta moeda. Confirma o preço limite.');
-  const qtd = arredondarAbaixo(montante / preco, m.filtros.step), gasto = qtd * preco, liq = qtd * (1 - taxa);  // a comissão sai da cripto recebida
-  if (qtd < Number(m.filtros.min_qtd) || gasto < Number(m.filtros.min_total)) mau(`Montante abaixo do mínimo para ${m.base} (${eur(Number(m.filtros.min_total))}).`);
-  const saida = (descricao, p) => { const v = liq * p * (1 - taxa); return { descricao, preco: p, valor_liquido: r2(v), resultado_eur: r2(v - gasto), resultado_pct: v / gasto - 1 }; };
-  const ref = bid * preco / ask, stop = preco * (1 - a.queda), perda = gasto - liq * stop * (1 - taxa), aceite = perdaAceite(lim, c), avisos = [...m.avisos];
+  if (!(preco > 0 && bid > 0 && ask >= bid)) mau('Sem preço válido para este ativo. Confirma o preço limite.');
+  const qtd = arredondarAbaixo((cripto ? montante : montante - custo(montante)) / preco, m.filtros.step), ordem = qtd * preco;
+  const gasto = cripto ? ordem : ordem + custo(montante), liq = cripto ? qtd * (1 - lim.comissao_pct / 100) : qtd;  // na cripto a comissão sai da quantidade recebida; na bolsa paga-se à parte
+  if (!(qtd > 0) || qtd < Number(m.filtros.min_qtd) || ordem < Number(m.filtros.min_total)) mau(`Montante abaixo do mínimo para ${m.base} (${eur(Number(m.filtros.min_total))}).`);
+  const saida = (descricao, p) => { const v = liq * p - custo(liq * p); return { descricao, preco: p, valor_liquido: r2(v), resultado_eur: r2(v - gasto), resultado_pct: v / gasto - 1 }; };
+  const ref = bid * preco / ask, stop = preco * (1 - a.queda), perda = gasto - (liq * stop - custo(liq * stop)), aceite = perdaAceite(lim, c), avisos = [...m.avisos];
   if (L.de) avisos.push('Sem o preço deste momento: usei o da última análise.');
   if (perda > aceite * 1.02) {
-    const max = montantePorRisco(lim, c, a.queda, montante);
+    const max = montantePorRisco(lim, c, a.queda, par, montante);
     avisos.push(`Se correr mal e saíres ao preço definido, perdes cerca de ${eur(perda)}: mais do que os ${eur(aceite)} que aceitas perder. ${max ? `Para respeitar isso, põe no máximo ${eur(max)}.` : 'Nem a compra mínima respeita esse limite.'}`);
   }
+  const ida = custo(gasto), volta = custo(liq * ref);
+  if (!cripto && (ida + volta) / gasto > 0.01) avisos.unshift(`Só em comissões perdes ${eur(ida + volta)}, ${(100 * (ida + volta) / gasto).toFixed(1).replace('.', ',')} % do que investes. Se a tua corretora cobrar menos do que ${eur(lim.comissao_bolsa_eur)} por ordem, muda isso em Plano.`);
   const falhas = verificarLimites(lim, c, gasto);
   return {
-    par, cripto: m.base, tipo: `compra (${limite ? 'limite' : 'mercado'})`, quantidade: qtd, quantidade_recebida: Number(liq.toFixed(10)), preco_estimado: preco, exposicao_total_eur: r2(gasto),
+    par, cripto: m.base, nome: m.nome, bolsa: !cripto, tipo: `compra (${limite ? 'limite' : 'mercado'})`, quantidade: qtd, quantidade_recebida: Number(liq.toFixed(10)), preco_estimado: preco, exposicao_total_eur: r2(gasto),
     estado: b.velha ? 'esperar' : a.estado, regras_falhadas: (a.regras || []).filter(r => !r.ok).map(r => r.texto),
-    custos: { comissao_compra_eur: Number((gasto * taxa).toFixed(4)), comissao_venda_estimada_eur: Number((gasto * taxa).toFixed(4)), spread_pct: (ask - bid) / ((ask + bid) / 2), comissao_pct: lim.comissao_pct },
-    risco: { preco_stop: stop, perda_no_stop_eur: r2(perda), preco_equilibrio: gasto / (liq * (1 - taxa)), alertas: avisos, cenarios: [
+    custos: { comissao_compra_eur: Number(ida.toFixed(4)), comissao_venda_estimada_eur: Number(volta.toFixed(4)), spread_pct: cripto ? (ask - bid) / ((ask + bid) / 2) : null, comissao_pct: lim.comissao_pct },
+    risco: { preco_stop: stop, perda_no_stop_eur: r2(perda), preco_equilibrio: cripto ? gasto / (liq * (1 - lim.comissao_pct / 100)) : (gasto + lim.comissao_bolsa_eur) / liq, alertas: avisos, cenarios: [
       saida('Subida típica em 7 dias', ref / Math.sqrt(1 - a.queda)), saida('Preço igual: só pagas custos', ref), saida('Descida típica em 7 dias', ref * Math.sqrt(1 - a.queda)),
       saida('Descida forte em 7 dias', ref * (1 - a.queda)), saida('Pior queda em 7 dias dos últimos 90 dias', ref * (1 + a.pior7))] },
-    invalidacao: [`O preço desce até ${eur(stop)} (perdes cerca de ${eur(perda)}).`, `O dia fecha abaixo do preço médio dos últimos 50 dias (${eur(a.media50)}), se estava acima quando compraste.`],
+    invalidacao: [`O preço desce até ${eur(stop)} (perdes cerca de ${eur(perda)}).`, cripto ? `O dia fecha abaixo do preço médio dos últimos 50 dias (${eur(a.media50)}), se estava acima quando compraste.` : `Em trading: o dia fecha abaixo do mínimo de 10 dias (${eur(a.trading.minimo10)}).`],
     limites: { dentro: !falhas.length, falhas },
-    guia: ['Usa uma plataforma autorizada na União Europeia (confirma no registo da CMVM ou da ESMA). Os preços daqui são da Binance: noutra plataforma variam um pouco.',
+    guia: !cripto ? ['Usa uma corretora autorizada: confirma-a no registo da CMVM.', `Procura pelo código ISIN ${m.isin} e confirma que o nome é ${m.nome}.`,
+      'Compra a ação ou o fundo a sério. Não uses CFD, margem, alavancagem nem derivados: a corretora pode mostrá-los ao lado.',
+      `Escolhe Comprar, ordem limite, preço ${eur(preco)}, com a bolsa aberta. Esta quantidade é uma fração (${String(qtd).replace('.', ',')}): nem todas as corretoras as vendem.`,
+      'Antes de confirmar, vê a comissão e, se a cotação for em dólares, o custo do câmbio.', `Cria uma ordem de venda (stop) em ${eur(stop)}, ou pelo menos um alerta de preço. Se a bolsa abrir em queda, podes vender abaixo disso.`,
+      'Regista aqui a operação com o preço e a comissão que pagaste.'] : ['Usa uma plataforma autorizada na União Europeia (confirma no registo da CMVM ou da ESMA). Os preços daqui são da Binance: noutra plataforma variam um pouco.',
       `Na negociação à vista (Spot), procura ${m.base}/EUR. Não uses margem, futuros nem alavancagem.`, `Escolhe Comprar, ordem «${limite ? `Limite», preço ${eur(preco)}` : 'Mercado»'}.`,
       `Montante: ${eur(gasto)} (cerca de ${String(qtd).replace('.', ',')} ${m.base}).`, 'Antes de confirmar, vê a comissão. Se for maior do que a desta simulação, o resultado piora.',
       `Cria logo a ordem de venda (stop) em ${eur(stop)}, ou pelo menos um alerta de preço.`, 'Regista aqui a operação com o preço e a comissão que pagaste.'],
-    fontes: [{ fonte: 'Binance, dados públicos', obtido_em: L.de || new Date().toISOString() }, { fonte: 'Análise da Crypto Mentor', obtido_em: b.gerado }],
+    fontes: [cripto ? { fonte: 'Binance, dados públicos', obtido_em: L.de || new Date().toISOString() } : { fonte: 'Yahoo Finance, com atraso', obtido_em: m.visto_em }, { fonte: 'Análise da Crypto Mentor', obtido_em: b.gerado }],
   };
 }
 
@@ -356,18 +424,18 @@ async function registar(env, dono, d) {
     data = m[1] + 'T' + m[2] + (m[3] || ':00');
     if (t > Date.parse(agora + 'Z') + 3e5 || data < '2017') mau('A data da operação não pode ser no futuro.');
   }
-  let quantidade = 0, preco = 0, comissao = 0, stop = null, avisos = [];
+  let quantidade = 0, preco = 0, taxa = 0, stop = null, avisos = [];
   if (tipo !== 'nao_operar') {
-    quantidade = numero(d.quantidade, 'a quantidade'); preco = numero(d.preco, 'o preço'); comissao = numero(d.comissao_eur, 'a comissão', false) || 0;
-    if (!(quantidade > 0 && preco > 0 && comissao >= 0)) mau('A quantidade e o preço têm de ser positivos.');
-    if (comissao > quantidade * preco * 0.05) mau('Comissão acima de 5 % do valor: confirma se a escreveste em euros.');
+    quantidade = numero(d.quantidade, 'a quantidade'); preco = numero(d.preco, 'o preço'); taxa = numero(d.comissao_eur, 'a comissão', false) || 0;
+    if (!(quantidade > 0 && preco > 0 && taxa >= 0)) mau('A quantidade e o preço têm de ser positivos.');
+    if (taxa > quantidade * preco * 0.05 && (eCripto(par) || taxa > 20)) mau('Comissão acima de 5 % do valor: confirma se a escreveste em euros.');  // na bolsa, 1 € numa compra pequena é normal
     if (tipo === 'compra') {
       stop = numero(d.stop, 'o preço de saída', false);
       if (stop !== null && !(stop > 0 && stop < preco)) mau('O preço de saída tem de ser abaixo do preço de compra.');
-      avisos = verificarLimites(lim, c, quantidade * preco + comissao);  // regista na mesma (a compra já aconteceu), mas assinala
+      avisos = verificarLimites(lim, c, quantidade * preco + taxa);  // regista na mesma (a compra já aconteceu), mas assinala
       if (stop === null) avisos.push('Não definiste a que preço sais se correr mal: decide-o já.');
     }
-    const nova = { data, tipo, par, quantidade, preco, comissao_eur: comissao, stop };
+    const nova = { data, tipo, par, quantidade, preco, comissao_eur: taxa, stop };
     fifo([...decs, nova].sort((x, y) => x.data < y.data ? -1 : x.data > y.data ? 1 : 0));  // recusa vender o que não havia nessa data
   }
   const ha2min = lisboa(Date.now() - 12e4);
@@ -375,7 +443,7 @@ async function registar(env, dono, d) {
     mau('Este registo acabou de ser guardado: não o gravei duas vezes.');
   const sim = d.simulacao && typeof d.simulacao === 'object' ? JSON.stringify(d.simulacao).slice(0, 8000) : null;
   gravado(await env.DB.prepare(`insert into cripto_decisoes(dono, data, tipo, par, quantidade, preco, comissao_eur, justificacao, simulacao, alertas, stop, registado_em)
-    select ?,?,?,?,?,?,?,?,?,?,?,? where ${VERSAO}`).bind(dono, data, tipo, par, quantidade, preco, comissao, porque, sim, JSON.stringify(avisos), stop, agora, dono, versao).run());
+    select ?,?,?,?,?,?,?,?,?,?,?,? where ${VERSAO}`).bind(dono, data, tipo, par, quantidade, preco, taxa, porque, sim, JSON.stringify(avisos), stop, agora, dono, versao).run());
   return { ok: true, alertas: avisos };
 }
 
@@ -391,11 +459,12 @@ async function anular(env, dono, d) {
 async function guardarLimites(env, dono, d) {
   const { lim } = await ler(env, dono);
   for (const k in LIMITES) if (d[k] !== undefined) lim[k] = d[k];
-  for (const k in LIMITES) if (typeof lim[k] !== 'number' || !Number.isFinite(lim[k]) || lim[k] <= 0) mau(`${NOMES_LIMITES[k]} tem de ser um número positivo.`);
+  for (const k in LIMITES) if (typeof lim[k] !== 'number' || !Number.isFinite(lim[k]) || lim[k] < 0 || (!lim[k] && !k.startsWith('comissao'))) mau(`${NOMES_LIMITES[k]} tem de ser um número positivo.`);
   if (lim.capital_inicial > TETO_CAPITAL) mau(`O capital inicial não pode passar de ${TETO_CAPITAL} €.`);
   if (!(lim.max_por_operacao <= lim.exposicao_max && lim.exposicao_max <= lim.capital_inicial)) mau('O máximo por compra não pode passar o máximo investido, e este não pode passar o capital inicial.');
   if (lim.perda_max_por_operacao > lim.max_por_operacao) mau('A perda máxima por compra não pode ser maior do que a própria compra.');
   if (lim.comissao_pct >= 5) mau('Comissão irrealista: indica a percentagem (ex.: 0,4).');
+  if (lim.comissao_bolsa_eur > 50) mau('Comissão da bolsa irrealista: indica quantos euros pagas por ordem (ex.: 1).');
   await env.DB.batch(Object.keys(LIMITES).map(k => env.DB.prepare('insert or replace into cripto_config(dono, chave, valor) values(?,?,?)').bind(dono, k, lim[k])));
   return { ok: true };
 }
@@ -405,11 +474,17 @@ async function guardarLimites(env, dono, d) {
 const n = (x, casas = 2) => x.toFixed(casas).replace('.', ',');
 const celula = v => { const s = String(v ?? ''), t = /^[=+\-@\t\r]/.test(s) && !/^-?[\d,]+$/.test(s) ? "'" + s : s; return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };  // o Excel não executa texto como fórmula
 const csv = ls => '﻿' + ls.map(l => l.map(celula).join(';')).join('\r\n') + '\r\n';
+const maisAnos = (dia, n) => `${Number(dia.slice(0, 4)) + n}${dia.slice(4, 10)}`;
+// Cripto: excluída com 365 dias. Valores mobiliários: parte excluída conforme os anos (CIRS, art. 43.º, n.º 5, consultado a 17/12/2026).
+function regraIrs(par, p, venda) {
+  if (eCripto(par)) return p.dias >= 365 ? 'Excluído de tributação (detido 365 dias ou mais)' : 'Tributável (28 % ou englobamento)';
+  const c = p.data_compra, v = venda.slice(0, 10), fora = v >= maisAnos(c, 8) ? 30 : v >= maisAnos(c, 5) ? 20 : v > maisAnos(c, 2) ? 10 : 0;
+  return `Tributável (28 % ou englobamento)${fora ? `, com ${fora} % do resultado excluído` : ''}`;
+}
 export function csvIrs(decs) {
   const ls = [['Data de venda', 'Ativo', 'Par', 'Quantidade', 'Data de aquisição', 'Valor de aquisição (€, c/ comissão)', 'Valor de realização (€, líquido de comissão)', 'Resultado (€)', 'Dias detido', 'Regra geral']];
   for (const v of fifo(decs).vendas) for (const p of v.partes)
-    ls.push([v.data.slice(0, 10), v.par.slice(0, -3), v.par, n(p.quantidade, 8), p.data_compra.slice(0, 10), n(p.custo), n(p.receita), n(p.receita - p.custo), p.dias,
-             p.dias >= 365 ? 'Excluído de tributação (detido 365 dias ou mais)' : 'Tributável (28 % ou englobamento)']);
+    ls.push([v.data.slice(0, 10), sigla(v.par), v.par, n(p.quantidade, 8), p.data_compra.slice(0, 10), n(p.custo), n(p.receita), n(p.receita - p.custo), p.dias, regraIrs(v.par, p, v.data)]);
   return csv([...ls, [], ['Nota: cálculo informativo pelo método FIFO, assumindo uma só plataforma (a lei aplica o FIFO por plataforma). Confirma com um contabilista antes de entregar a declaração.']]);
 }
 const csvDiario = todas => csv([['Data', 'Decisão', 'Par', 'Quantidade', 'Preço (€)', 'Comissão (€)', 'Preço de saída (€)', 'Porquê', 'Anulada', 'Motivo'],
@@ -443,13 +518,14 @@ export async function handle(request, env) {
   const vivos = lerPrecos(request.headers.get('x-precos'));
   try {
     if (request.method === 'GET') switch (rota) {
-      case 'pares': return json(200, ((await analise(env, 'base')).base?.mercados || []).map(m => m.par));
+      case 'pares': return json(200, ((await analise(env, 'base')).base?.mercados || []).map(m => m.par).filter(eCripto));
+      case 'trading': return json(200, await trading(env, dono, vivos));
       case 'hoje': return json(200, await hoje(env, dono, vivos));
       case 'plano': return json(200, await estadoPlano(env, dono, (await analise(env, 'base')).base, await ler(env, dono), vivos));
       case 'mercado': { const { base: b, noticias: nt } = await analise(env, 'base', 'noticias');
         if (!b) mau('Ainda sem análise: a primeira corre dentro de 30 minutos.', 503);
-        return json(200, { atualizado: b.gerado, contexto: b.contexto, mercados: b.mercados.map(({ analise, filtros, ...m }) => m), listagens: (nt?.itens || []).filter(i => i.tema === 'Nova listagem na Binance').slice(0, 8) }); }
-      case 'noticias': { const [a, e] = await Promise.all([analise(env, 'noticias'), ler(env, dono)]); return json(200, novidades(a.noticias, Object.keys(e.c.abertas).map(p => p.slice(0, -3)))); }
+        return json(200, { atualizado: b.gerado, contexto: b.contexto, mercados: b.mercados.map(({ analise, filtros, ...m }) => ({ ...m, classe: m.classe || 'cripto', risco: analise.risco, guardar: analise.guardar, simulavel: !!analise.queda && !m.delisting && !m.velho })), listagens: (nt?.itens || []).filter(i => i.tema === 'Nova listagem na Binance').slice(0, 8) }); }
+      case 'noticias': { const [a, e] = await Promise.all([analise(env, 'noticias'), ler(env, dono)]); return json(200, novidades(a.noticias, Object.keys(e.c.abertas).map(sigla))); }
       case 'oportunidades': return json(200, (await analise(env, 'oportunidades')).oportunidades || mau('Ainda sem análise: a primeira corre dentro de 30 minutos.', 503));
       case 'avisos': return json(200, await avisos(env, dono));
       case 'simular': return json(200, await simular(env, dono, url.searchParams, vivos));
@@ -457,9 +533,10 @@ export async function handle(request, env) {
         const par = url.searchParams.get('par') || '', m = Number(url.searchParams.get('montante')), s = Number(url.searchParams.get('semanas'));
         validarPar(par);
         if (!(m >= 1 && m <= 1000 && Number.isInteger(s) && s >= 4 && s <= 104)) mau('Montante entre 1 € e 1000 € por semana; período entre 4 e 104 semanas.');
-        const f = ((await analise(env, 'fechos:' + par))['fechos:' + par] || []).slice(-(s * 7 + 1)).map(v => v[1]);
-        if (f.length < s * 7 + 1) mau('Esta moeda não tem histórico suficiente para esse período.');
-        return json(200, periodico(f, m, s, (await ler(env, dono)).lim.comissao_pct / 100)); }
+        const passo = eCripto(par) ? 7 : 5, f = ((await analise(env, 'fechos:' + par))['fechos:' + par] || []).slice(-(s * passo + 1)).map(v => v[1]);
+        if (f.length < s * passo + 1) mau('Este ativo não tem histórico suficiente para esse período.');
+        const { lim } = await ler(env, dono);
+        return json(200, periodico(f, m, s, x => comissao(lim, par, x), passo)); }
       case 'licoes': return json(200, { licoes: LICOES, concluidas: Object.fromEntries((await env.DB.prepare('select id, concluida_em from cripto_licoes where dono=?').bind(dono).all()).results.map(r => [r.id, r.concluida_em])) });
       case 'exportar/irs.csv': return ficheiro('crypto-mentor-irs.csv', csvIrs((await ler(env, dono)).decs));
       case 'exportar/diario.csv': return ficheiro('crypto-mentor-diario.csv', csvDiario((await ler(env, dono)).todas));
@@ -474,6 +551,7 @@ export async function handle(request, env) {
     switch (rota) {
       case 'decisoes': return json(200, await registar(env, dono, d));
       case 'decisoes/anular': return json(200, await anular(env, dono, d));
+      case 'treino': return json(200, await treinar(env, dono, d, vivos));
       case 'avisos': return json(200, await avisos(env, dono, d));
       case 'limites': return json(200, await guardarLimites(env, dono, d));
       case 'licoes':

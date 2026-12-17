@@ -43,5 +43,25 @@
     "id": "fiscalidade",
     "titulo": "Impostos em Portugal, em curto",
     "texto": "Vender por euros com menos de 365 dias paga 28 % sobre o ganho líquido do ano. Com 365 dias ou mais, a regra geral é não pagar. Trocar cripto por cripto não paga na altura. Guarda datas, preços e comissões: o plano exporta tudo. Confirma o teu caso com um contabilista."
+  },
+  {
+    "id": "fundos",
+    "titulo": "Fundos (ETF): muitas empresas numa só compra",
+    "texto": "Um ETF é um fundo que compras e vendes como uma ação. Um fundo do mundo inteiro junta milhares de empresas: se uma falir, quase não notas. Também cai: na última década, os fundos mundiais chegaram a perder um terço do valor antes de recuperarem. Por isso só faz sentido com dinheiro de que não precises nos próximos anos."
+  },
+  {
+    "id": "acoes",
+    "titulo": "Ações: ser dono de uma parte de uma empresa",
+    "texto": "Comprar uma ação é comprar uma parte pequena de uma empresa. Se ela desiludir, podes perder quase tudo: a Netflix, a Meta e a Tesla já caíram mais de 70 % a partir de um máximo. Olhar para as empresas que hoje são gigantes engana, porque não se veem as que ficaram pelo caminho."
+  },
+  {
+    "id": "trading",
+    "titulo": "Trading: porque a maioria perde",
+    "texto": "Fazer trading é comprar e vender em dias ou semanas. Cada operação paga comissão duas vezes, e ganhos pequenos desaparecem nelas. No teste desta app, a melhor estratégia perdeu em mais de metade das operações e, nas ações e nos fundos, quase nunca bateu comprar e guardar. Treina com dinheiro a fingir, pelo menos 30 operações, antes de pensares em dinheiro real."
+  },
+  {
+    "id": "cfd",
+    "titulo": "Futuros, CFD e alavancagem: fica de fora",
+    "texto": "Algumas plataformas oferecem 10, 50 ou 200 vezes o teu dinheiro. Com 50 vezes, basta o preço mexer 2 % contra ti para perderes tudo. Estes produtos aparecem muitas vezes ao lado dos normais, com nomes como Futures, Margin ou CFD. Esta app não os usa nem os simula."
   }
 ]

@@ -7,7 +7,7 @@ import { falsa } from './falsa-cloudflare.mjs';
 
 const agora = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Lisbon' }).replace(' ', 'T');
 const diasAntes = n => new Date(Date.parse(agora + 'Z') - n * 864e5).toISOString().slice(0, 16);
-const LIM = { capital_inicial: 100, max_por_operacao: 20, exposicao_max: 60, perda_max_por_operacao: 2, perda_max_mensal: 10, max_operacoes_semana: 3, comissao_pct: 0.4 };
+const LIM = { capital_inicial: 100, max_por_operacao: 20, exposicao_max: 60, perda_max_por_operacao: 2, perda_max_mensal: 10, max_operacoes_semana: 3, comissao_pct: 0.4, comissao_bolsa_eur: 1 };
 const op = (tipo, quantidade, preco, data, x = {}) => ({ tipo, par: 'BTCEUR', quantidade, preco, data, comissao_eur: 0, stop: null, ...x });
 const perto = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} ≠ ${b}`);
 
@@ -21,9 +21,9 @@ assert.ok(irs.startsWith('﻿') && irs.includes('20,00;366;Excluído'));
 assert.equal(C.csvIrs([op('compra', 1, 10, '2024-01-01'), op('venda', 1, 30, '2024-12-30')]).includes('Tributável'), true);  // 364 dias
 
 // Montante pelo risco: saindo no preço definido, com comissões, perde-se a perda aceite
-const c0 = C.carteira([], agora), m = C.montantePorRisco(LIM, c0, 0.2), t = 0.004;
+const c0 = C.carteira([], agora), m = C.montantePorRisco(LIM, c0, 0.2, 'BTCEUR'), t = 0.004;
 assert.ok(m <= 20 && m * (1 - (1 - t) * 0.8 * (1 - t)) <= 2.01, String(m));
-assert.equal(C.montantePorRisco(LIM, c0, 0.9), 0);  // menos do que a compra mínima
+assert.equal(C.montantePorRisco(LIM, c0, 0.9, 'BTCEUR'), 0);  // menos do que a compra mínima
 assert.equal(C.perdaAceite(LIM, { realizado: -50 }), 1); assert.equal(C.perdaAceite(LIM, { realizado: 50 }), 2);
 assert.equal(C.arredondarAbaixo(0.0078999, '0.00010000'), 0.0078); assert.equal(C.arredondarAbaixo(0.3, '0.1'), 0.3); assert.equal(C.arredondarAbaixo(3517.9, '1.00'), 3517);
 assert.ok(!C.eur(0.0000031).startsWith('0,0000 '));
@@ -37,7 +37,7 @@ assert.ok(C.verificarLimites(LIM, perda, 0).some(x => x.includes('Pausa')));
 // Banca: mercado fechado mantém o preço de compra; com preços usa-os
 assert.deepEqual(C.evolucao(LIM, [op('compra', 1, 10, '2026-01-01T10:00:00')], {}, '2026-01-03').map(x => x.valor), [100, 99.96, 99.96, 99.96]);
 assert.equal(C.evolucao(LIM, [op('compra', 1, 10, '2026-01-01T10:00:00')], { BTCEUR: { '2026-01-03': 15 } }, '2026-01-03').at(-1).valor, 104.94);
-const p = C.periodico(Array(29).fill(10), 5, 4, 0); assert.equal(p.periodico.resultado, 0); assert.equal(p.investido, 20);
+const p = C.periodico(Array(29).fill(10), 5, 4, () => 0); assert.equal(p.periodico.resultado, 0); assert.equal(p.investido, 20);
 
 // --- pela API, com a Binance simulada ---
 const analise = { estado: 'esperar', motivos: [], queda: 0.2, media50: 9, fecho: 10, pior7: -0.3, regras: [{ texto: 'O mercado em geral está a subir', ok: false }], passado: null };
@@ -116,6 +116,47 @@ env = falsa({ base: { ...BASE, gerado: '2026-01-01T00:00:00Z' }, noticias: { ...
 h = (await call('hoje')).j; assert.equal(h.criterios, null); assert.match(h.alertas[0].texto, /parada/); assert.ok(h.alertas.some(a => /vão sair da Binance/.test(a.texto)));
 assert.equal((await call('simular?par=SOLEUR&montante=9')).j.estado, 'esperar');
 env = falsa(); assert.equal((await call('saude', undefined, null)).s, 503); h = (await call('hoje')).j; assert.equal(h.banca.atual, 100); assert.equal((await call('mercado')).s, 503);
+
+// --- bolsa, trading e conta de treino ---
+const vela = { sinal: true, sair: false, maximo20: 98, minimo10: 92, dia: '2026-12-16' };
+const acao = (base, x = {}, a = {}) => ({ par: base + '.EUR', base, classe: 'acoes', nome: 'Empresa ' + base, isin: 'XX0000000001', preco: 100, var24h: 0.01, dia: '2026-12-16', visto_em: new Date().toISOString(), avisos: [], delisting: false,
+  filtros: { step: '0.0001', tick: '0.0001', min_qtd: '0', min_total: '1' }, ...x, analise: { estado: 'sem', motivos: [], risco: 'alto', queda: 0.1, media50: 95, fecho: 100, pior7: -0.1, guardar: { anos: 10, resultado: 2, por_ano: 0.11, pior_queda: -0.5 }, trading: vela, ...a } });
+const T = { aprovada: true, ativos: 20, operacoes: 900, media: 0.013, media_cara: 0.007, acerto: 0.4, ganham: 14, batem_guardar: 1, anos: 10 };
+const bolsa = (ms, trading = { acoes: T, etf: { ...T, aprovada: false }, cripto: null }) => falsa({ ...DADOS, base: { ...BASE, mercados: [...BASE.mercados, ...ms], trading } });
+const MS = [acao('NVDA'), acao('SOL'), acao('VWCE', { classe: 'etf' }), acao('VELHA', { visto_em: '2026-01-01T00:00:00Z' })];  // SOL.EUR (bolsa) não é SOLEUR (cripto)
+env = bolsa(MS); vivos = { BTCEUR: [10, 10], SOLEUR: [10, 10], 'NVDA.EUR': [1, 1] };
+
+// Comissão fixa: com 1 € por ordem, 20 € não compensam; sem comissão, o montante respeita a perda aceite
+assert.equal(C.montantePorRisco(LIM, c0, 0.1, 'NVDA.EUR'), 0); assert.equal(C.montantePorRisco({ ...LIM, comissao_bolsa_eur: 0 }, c0, 0.1, 'NVDA.EUR'), 20); assert.equal(C.montantePorRisco({ ...LIM, comissao_bolsa_eur: 0 }, c0, 0.2, 'NVDA.EUR'), 10);
+let tr = (await call('trading')).j; assert.deepEqual(tr.lista.map(x => x.par), ['NVDA.EUR', 'SOL.EUR']);  // classe reprovada e preço parado não dão sinal
+assert.equal(tr.lista[0].compensa, false); assert.equal((await call('hoje')).j.sinais.length, 0);
+assert.equal((await call('limites', { comissao_bolsa_eur: 0 })).s, 200); assert.equal((await call('limites', { comissao_bolsa_eur: 60 })).s, 400);
+h = (await call('hoje')).j; assert.equal(h.sinais.length, 2); assert.equal(h.sinais[0].montante, 20); perto(h.sinais[0].stop, 90);  // o preço falso do telemóvel para a bolsa é ignorado
+const nv = h.criterios.ativos.find(a => a.par === 'NVDA.EUR'); assert.equal(nv.estado, 'sem'); assert.equal(nv.montante, 20); assert.match(h.criterios.ativos.find(a => a.base === 'VELHA').motivos[0], /Sem preços recentes/);
+assert.ok(!tr.ativos.some(a => ['VELHA.EUR', 'ADAEUR'].includes(a.par)));
+
+// Simulação de uma ação: comissão à parte, sem diferença de preços inventada, guia com ISIN e sem CFD
+s = (await call('simular?par=NVDA.EUR&montante=20')).j; perto(s.exposicao_total_eur, 20); perto(s.quantidade, 0.2); assert.equal(s.custos.spread_pct, null); assert.match(s.guia.join(), /XX0000000001.*CFD/);
+await call('limites', { comissao_bolsa_eur: 1 }); s = (await call('simular?par=NVDA.EUR&montante=20')).j; perto(s.exposicao_total_eur, 20); perto(s.quantidade, 0.19); assert.match(s.risco.alertas[0], /Só em comissões perdes 2,00/);
+assert.equal((await call('simular?par=VELHA.EUR&montante=20')).s, 400);
+
+// Treino: preços reais, conta à parte, nunca mexe no plano
+const antesTreino = JSON.stringify((await call('plano')).j.historico);
+assert.equal((await call('treino', { acao: 'comprar', par: 'NVDA.EUR', montante: 20 })).s, 200); assert.equal((await call('treino', { acao: 'comprar', par: 'BTCEUR', montante: '10' })).s, 200);
+let tn = (await call('trading')).j.treino; assert.equal(tn.posicoes.length, 2); perto(tn.banca, 100 - 2 - 0.08, 0.01); assert.equal((await call('trading', undefined, 'maçã:2')).j.treino.posicoes.length, 0);
+assert.equal(JSON.stringify((await call('plano')).j.historico), antesTreino); assert.ok(!(await call('exportar/diario.csv')).j.includes('Treino'));
+for (const x of [{ acao: 'comprar', par: 'NVDA.EUR', montante: 1 }, { acao: 'comprar', par: 'NVDA.EUR', montante: 99 }, { acao: 'comprar', par: 'VELHA.EUR', montante: 10 }, { acao: 'comprar', par: 'BTCEUR', montante: -5 }, { acao: 'vender', par: 'SOLEUR' }, { acao: 'x', par: 'BTCEUR' }, {}]) assert.equal((await call('treino', x)).s, 400, JSON.stringify(x));
+vivos.BTCEUR = [12, 12]; assert.equal((await call('treino', { acao: 'vender', par: 'BTCEUR' })).s, 200);
+tn = (await call('trading')).j.treino; assert.equal(tn.fechadas[0].base, 'BTC'); assert.ok(tn.fechadas[0].resultado > 1.8); assert.equal(tn.desempenho.vendas, 1);
+await call('treino', { acao: 'recomecar' }); tn = (await call('trading')).j.treino; assert.equal(tn.banca, 100); assert.equal(JSON.stringify((await call('plano')).j.historico), antesTreino);
+
+// Ação registada no plano: 1 € de comissão é aceite, o sinal de saída avisa, e a saída da Binance da cripto com a mesma sigla não
+env = bolsa([acao('ADA', {}, { trading: { ...vela, sinal: false, sair: true } })]);
+assert.equal((await call('decisoes', compra({ par: 'ADA.EUR', preco: '100', quantidade: '0,19', comissao_eur: '1', stop: '90' }))).s, 200);
+h = (await call('hoje')).j; assert.ok(h.alertas.some(a => a.chave === 'minimo10:ADA')); assert.ok(!h.alertas.some(a => a.chave === 'media50:ADA'));
+// IRS: na bolsa não há isenção aos 365 dias; parte do ganho deixa de contar depois de 2, 5 e 8 anos
+const irsDe = venda => C.csvIrs([op('compra', 1, 10, '2016-03-01T10:00:00', { par: 'NVDA.EUR' }), op('venda', 1, 30, venda, { par: 'NVDA.EUR' })]).split('\r\n')[1];
+assert.match(irsDe('2018-03-01T10:00:00'), /englobamento\)$/); assert.match(irsDe('2018-03-02T10:00:00'), /10 %/); assert.match(irsDe('2021-03-01T10:00:00'), /20 %/); assert.match(irsDe('2024-03-01T10:00:00'), /30 %/);
 
 // --- avisos no telemóvel ---
 const DIA = 864e5, as = (dia, hora) => Date.parse(`2026-12-${dia}T${hora}:00Z`);  // no inverno, Lisboa = UTC
