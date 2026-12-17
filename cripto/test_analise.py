@@ -104,6 +104,31 @@ class Noticias(unittest.TestCase):
         self.assertEqual(noticias._delist_ativos('Binance Will Delist A1, B2, and C3 on 2026-01-01'), ['A1', 'B2', 'C3'])
 
 
+class Mexc(unittest.TestCase):
+    LISTA = [{'par': b + 'EUR', 'base': b, 'preco': 9.0, 'avisos': []} for b in ('AAA', 'BBB', 'CCC', 'DDD')]
+
+    def responde(self, url, ttl=600):
+        par = lambda s, st=False: {'symbol': s, 'status': '1', 'isSpotTradingAllowed': True, 'baseAssetPrecision': 3, 'quotePrecision': 2, 'baseSizePrecision': '0', 'st': st}
+        if url.endswith('exchangeInfo'):
+            return {'symbols': [par('AAAEUR'), par('AAAUSDT'), par('BBBUSDT', True), {**par('CCCEUR'), 'isSpotTradingAllowed': False}]}
+        return [{'symbol': s, 'bidPrice': b, 'askPrice': a} for s, b, a in (('AAAEUR', '10', '10.2'), ('AAAUSDT', '11', '11'), ('BBBUSDT', '11', '11'), ('CCCEUR', '1', '1'), ('EURUSDT', '1.1', '1.1'))]
+
+    def test_prefere_euros_e_inclui_a_troca_por_usdt(self):
+        with mock.patch.object(externo, 'obter_json', self.responde):
+            (a, b), falhas = mercado.na_mexc(self.LISTA)
+        self.assertEqual((a['mexc'], b['mexc'], falhas), ('AAAEUR', 'BBBUSDT', []))  # suspensas e inexistentes saem
+        self.assertEqual((a['filtros']['step'], a['filtros']['tick']), ('0.001', '0.01'))
+        self.assertIn('1,98 %', a['avisos'][0])
+        self.assertAlmostEqual(b['preco'], 10)
+        self.assertAlmostEqual(b['spread'], 0.0016)
+        self.assertEqual(len(b['avisos']), 2)
+
+    def test_mexc_em_baixo_mantem_os_pares_conhecidos(self):
+        with mock.patch.object(externo, 'obter_json', side_effect=OSError):
+            lista, falhas = mercado.na_mexc(self.LISTA, [{'par': 'AAAEUR', 'mexc': 'AAAEUR'}])
+        self.assertEqual(([m['par'] for m in lista], lista[0]['preco'], falhas), (['AAAEUR'], 9.0, ['MEXC: OSError']))
+
+
 class Bolsa(unittest.TestCase):
     def serie(self, n=1200, deriva=0.0004, vol=0.012, seed=1):
         r, xs = random.Random(seed), [100.0]

@@ -9,9 +9,10 @@ Vive ao lado do Bigodds: mesma base de dados (tabelas `cripto_*`) e mesmas conta
 
 - **GitHub Actions** (`bigodds.yml`, análise completa, de 30 em 30 min): `sync.py` analisa o mercado e publica na D1
   (não na KV: o plano grátis só dá 1000 escritas por dia e o Bigodds precisa delas).
-- **Cloudflare Pages** (`core.js`): guarda o plano de cada pessoa na D1 e faz as contas. `/api/saude` diz se está a funcionar.
-- **Telemóvel**: pede os preços do momento ao endereço público da Binance, que recusa pedidos da Cloudflare. Pede sempre
-  todas as moedas, para não revelar quais tens. Se falhar, a app usa os da última análise e avisa.
+- **Cloudflare Pages** (`core.js`): guarda o plano de cada pessoa na D1, lê os preços do momento na MEXC e faz as contas. `/api/saude` diz se está a funcionar.
+- **MEXC** (desde 17/12/2026, porque é lá que está a conta): preços, moedas disponíveis e custos. Usa o par em euros; se não houver,
+  o par em USDT com a troca de euros já incluída (`mercado.na_mexc()` e `naMexc()`). Pede sempre todos os pares, para não revelar
+  quais tens. Se falhar, a app usa os preços da última análise e avisa. O histórico para as regras vem da Binance, por ser mais longo.
 - **Avisos**: `avisar.mjs` corre em cada execução do `bigodds.yml` (de 5 em 5 min das 10h às 22h UTC, de 30 em 30 no resto) e envia
   pelo ntfy.sh. Quem já recebe os avisos do Bigodds recebe-os no mesmo canal. De noite só segue o que é urgente.
 - **Publicar**: qualquer alteração em `cripto/` no ramo `main` corre os testes e publica (`cripto.yml`).
@@ -79,15 +80,15 @@ Mesmo implementado, o modo começa desativado.
 ### Proibido em todas as fases atuais
 
 Margem, futuros, alavancagem e tokens alavancados (`…UP`, `…DOWN`, `…BULL`, `…BEAR`).
-Só se usa `data-api.binance.vision` (dados públicos Spot), que não aceita ordens.
+Da Binance só se usa `data-api.binance.vision`, que não aceita ordens. Da MEXC só `exchangeInfo` e `bookTicker`, sem chave nenhuma.
 
 ## Trading e bolsa
 
 - Código com ponto (`NVDA.EUR`) é da bolsa; sem ponto (`BTCEUR`) é cripto. A comissão da bolsa é um valor fixo por ordem.
 - Só há uma estratégia: compra quando o fecho passa o máximo de 20 dias acima da média de 200; sai no mínimo de 10 dias ou no
   preço de saída. `bolsa.avaliar()` repete o teste em cada análise. Uma classe só dá sinais se ganhar nas duas metades do histórico.
-- **Robôs** (`robo()` em `core.js`, chamado por `avisar.mjs` em cada ronda): compram e vendem sozinhos com 100 € a fingir, um em ações
-  e fundos, outro em cripto (experiência, porque ali a estratégia reprovou). Pagam 0,2 % por ordem. Não há ligação a nenhuma plataforma.
+- **Robôs** (`robo()` em `core.js`, chamado por `avisar.mjs` em cada ronda): compram e vendem sozinhos com 50 € a fingir cada um, um em ações
+  e fundos, outro em cripto (experiência, porque ali a estratégia reprovou). Pagam os preços reais de compra e venda da MEXC. Não há ligação a nenhuma plataforma.
   É a fase de «ambiente simulado» do modo automático, que continua por implementar e desativado. Critério mínimo, fixado a 17/12/2026, antes
   de se discutir dinheiro real: 3 meses, 30 vendas e resultado positivo.
 - A conta de treino é outro dono na mesma tabela (`<nome> #treino`): nunca entra no plano, no diário nem no IRS. Os robôs usam `#robo bolsa` e `#robo cripto`.
@@ -102,7 +103,7 @@ Só se usa `data-api.binance.vision` (dados públicos Spot), que não aceita ord
 - As regras não preveem o preço. Nos testes do passado perderam dinheiro na maioria das moedas, embora quase sempre menos
   do que comprar e guardar.
 - O preço de saída é um aviso dentro da app: não vende por ti. O aviso no telemóvel pode atrasar 5 a 30 minutos ou falhar: define também a ordem na plataforma.
-- Na cripto, só moedas cotadas em EUR na Binance. Uma moeda sem preço conta pelo que custou, com aviso.
+- Na cripto, só moedas com par em EUR na Binance (histórico) e que se comprem na MEXC. Uma moeda sem preço conta pelo que custou, com aviso.
 - Se a análise parar mais de 12 horas, a app avisa e deixa de dar veredictos.
-- O teste do passado usa 0,4 % de comissão; as outras contas usam a comissão que cada pessoa definir.
+- O teste do passado usa 0,2 % de custo por ordem; as outras contas usam a comissão que cada pessoa definir.
 - Os impostos são uma estimativa com a regra geral; anexos e prazos não foram confirmados em fonte oficial.

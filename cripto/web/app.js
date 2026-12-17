@@ -25,21 +25,8 @@ async function pedir(url, opcoes = {}) {
   if (r.status === 401) { document.body.classList.add('fora'); $('#entrar').hidden = false; }
   return r;
 }
-// Preços do momento, pedidos por este aparelho ao endereço público da Binance: todas as moedas, para não revelar quais tens.
-let pares = null, precosVivos = null;
-async function precosAgora() {
-  if (precosVivos && Date.now() - precosVivos.t < 20000) return precosVivos.v;
-  try {
-    if (!pares?.length) { const r = await pedir('/api/pares'); if (!r.ok) return ''; pares = await r.json(); }
-    const r = await fetch('https://data-api.binance.vision/api/v3/ticker/bookTicker?symbols=' + encodeURIComponent(JSON.stringify(pares)), {signal: AbortSignal.timeout(5000), referrerPolicy: 'no-referrer'});
-    if (!r.ok) return '';
-    precosVivos = {t: Date.now(), v: JSON.stringify(Object.fromEntries((await r.json()).map(x => [x.symbol, [Number(x.bidPrice), Number(x.askPrice)]])))};
-    return precosVivos.v;
-  } catch { return ''; }  // sem eles a app usa os da última análise e avisa
-}
 async function api(url, body) {
-  const r = await pedir(url, body ? {method: 'POST', headers: {'Content-Type': 'application/json', ...(url === '/api/treino' ? {'x-precos': await precosAgora()} : {})}, body: JSON.stringify(body)}
-    : {headers: /^\/api\/(hoje|plano|simular|trading)/.test(url) ? {'x-precos': await precosAgora()} : {}});
+  const r = await pedir(url, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erro || 'O servidor não respondeu como esperado.');
   return j;
@@ -181,7 +168,7 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
       ${medidor('Dinheiro investido', B.investido, h.limites.exposicao_max, eur)}
       ${medidor('Compras e vendas em 7 dias', h.operacoes_7d, h.limites.max_operacoes_semana, v => num(v, 0))}</article>
     <h2>Fundos, ações e ouro</h2>
-    <p class="muted">Um fundo junta muitas empresas numa só compra: se uma correr mal, pesa pouco. Uma ação sozinha arrisca muito mais. Toca para veres o risco e os custos.</p>
+    <p class="muted">Um fundo junta muitas empresas numa só compra: se uma correr mal, pesa pouco. Uma ação sozinha arrisca muito mais. Não se compram na MEXC: precisas de uma corretora. Toca para veres o risco e os custos.</p>
     ${['etf', 'materias', 'acoes'].map(c => { const xs = (K?.ativos || []).filter(a => a.classe === c); return xs.length ? `<details class="grupo"><summary>${CLASSES[c]} (${xs.length})</summary>${xs.map(bolsaHtml).join('')}</details>` : ''; }).join('')}
     <h2>Cripto</h2>
     ${K?.teste?.ativos ? `<p class="muted">No teste do passado, estas regras deram ganho em ${K.teste.ganham} de ${K.teste.ativos} moedas.</p>` : ''}
@@ -290,7 +277,7 @@ function renderSim(s) {
 
 // Trading: sinais de curto prazo e conta de treino, com dinheiro a fingir.
 const carregarTrading = () => carregar('#trading-corpo', async el => {
-  const d = await api('/api/trading'), T = d.treino, dif = T.banca - T.inicial, D = T.desempenho;
+  const d = await api('/api/trading'), R = d.limites_robo, X = d.testes.cripto, T = d.treino, dif = T.banca - T.inicial, D = T.desempenho;
   const teste = c => d.testes[c] && `<tr><td>${CLASSES[c]}</td><td class="n ${cls(d.testes[c].media)}">${pct(d.testes[c].media)}</td><td class="n">${pct(d.testes[c].acerto, 0).replace('+', '')}</td><td class="n">${d.testes[c].ganham} de ${d.testes[c].ativos}</td><td class="n">${d.testes[c].batem_guardar} de ${d.testes[c].ativos}</td><td>${d.testes[c].aprovada ? 'Dá sinais' : 'Reprovada: sem sinais'}</td></tr>`;
   const A = d.testes.acoes;
   el.innerHTML = `
@@ -305,14 +292,31 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
       ${s.compensa ? '' : '<p class="aviso">Não compensa com a tua comissão: ela come o ganho médio. Só para treino.</p>'}
       <button class="primario" data-treinar="${esc(s.par)}">Comprar a fingir</button> <button class="secundario" data-simular="${esc(s.par)}" data-classe="${s.classe}">Analisar e simular</button></article>`).join('')}
     <h2>O robô</h2>
-    <p>Um robô segue a estratégia sozinho, dia e noite, com 100 € a fingir em cada conta e preços reais. Não mexe no teu dinheiro nem tem ligação a nenhuma plataforma.</p>
+    <p>Um robô segue a estratégia sozinho, dia e noite, com dinheiro a fingir e preços reais: os da MEXC na cripto. Não mexe no teu dinheiro nem tem ligação a nenhuma plataforma.</p>
     ${d.ronda ? `<p class="muted">A trabalhar desde ${dia(d.ronda.desde)}. Última verificação: ${new Date(d.ronda.visto).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}.${Date.now() - Date.parse(d.ronda.visto) > 2 * 36e5 ? ' <span class="aviso">Está parado há mais de 2 horas.</span>' : ''}</p>` : '<p class="muted">A primeira ronda ainda não correu.</p>'}
     <div class="grelha3">${d.robos.map(r => { const g = r.banca - r.inicial; return `<article class="cartao"><h3>${esc(r.nome)}</h3>
       <div class="veredicto num">${eur(r.banca)}</div><p class="${cls(g)}">${g >= 0.005 ? `Ganho de ${eur(g)}` : g <= -0.005 ? `Perda de ${eur(-g)}` : 'Sem alteração'}${r.desempenho.vendas ? ` e ${r.desempenho.vendas} vendas feitas` : ', ainda sem vendas'}</p>
       ${r.experiencia ? '<p class="muted">É uma experiência: na cripto a estratégia reprovou no teste do passado.</p>' : ''}
       ${r.posicoes.length ? `<dl class="num">${r.posicoes.map(x => `<dt>${nome(x.base, x.nome)}</dt><dd class="${cls(x.resultado_eur)}">${eur(x.valor_liquido ?? x.custo)} (${eur(x.resultado_eur)})</dd>`).join('')}</dl>` : '<p>Não tem nada comprado. Está à espera de um sinal.</p>'}
       ${r.fechadas.length ? `<details><summary>Últimas vendas</summary><dl class="num">${r.fechadas.map(v => `<dt>${nome(v.base, v.nome)}, ${dia(v.data)}</dt><dd class="${cls(v.resultado)}">${eur(v.resultado)}</dd>`).join('')}</dl></details>` : ''}</article>`; }).join('')}</div>
-    <p class="muted">Pagam 0,2 % por ordem. Só vale a pena pensar em dinheiro real se, depois de pelo menos 3 meses e 30 vendas, o resultado for positivo. Mesmo assim não garante nada.</p>
+    <details class="cartao espaco"><summary><strong>Que regras segue, porque funciona e porque falha</strong></summary>
+      <h3 class="espaco">Regras</h3>
+      <ul><li><strong>Compra</strong> quando o dia fecha acima do preço mais alto dos 20 dias anteriores e também acima do preço médio de 200 dias.</li>
+        <li><strong>Vende</strong> quando o dia fecha abaixo do preço mais baixo dos 10 dias anteriores, ou logo que o preço desce até ao preço de saída, calculado com as piores semanas desse ativo.</li>
+        <li><strong>Quanto põe:</strong> no máximo ${eur(R.max_por_operacao)} por compra e ${eur(R.exposicao_max)} ao todo, de forma a não perder mais de cerca de ${eur(R.perda_max_por_operacao)} em cada uma.</li>
+        <li><strong>Pára</strong> de comprar se perder ${eur(R.perda_max_mensal)} num mês ou se fizer ${num(R.max_operacoes_semana, 0)} operações em 7 dias.</li>
+        <li>Verifica os preços de 5 em 5 minutos de dia e de 30 em 30 de noite. Só compra moedas com bastante negociação e mais de 200 dias. Não compra memecoins.</li></ul>
+      <h3>Em que se baseia</h3>
+      <p>Chama-se seguir a tendência. A versão de 20 e 10 dias é das regras mais antigas e conhecidas do trading. Um <a href="https://papers.ssrn.com/abstract=2089463" target="_blank" rel="noopener">estudo de 2012 com 58 mercados</a> encontrou tendências que duram até um ano, e um <a href="https://abarbon.com/papers/catching-crypto-trends" target="_blank" rel="noopener">estudo de 2025</a> testou uma versão mais elaborada na cripto. Os valores 20, 10 e 200 não foram afinados para dar um bom resultado aqui.</p>
+      <h3>Porque pode funcionar</h3>
+      <p>Perde pouco muitas vezes e ganha muito poucas vezes. Corta as perdas cedo e fica enquanto o preço sobe. ${X?.acerto ? `No teste da cripto só ${num(X.acerto * 100, 0)} em cada 100 operações ganharam, mas a média foi de ${pct(X.media)}.` : ''}</p>
+      <h3>Porque falha</h3>
+      <ul><li>Quando o mercado anda aos altos e baixos sem direção, compra no topo e vende no fundo, várias vezes seguidas.</li>
+        ${X?.metades ? `<li>Na cripto, a média foi de ${pct(X.metades[0])} por operação na primeira metade do teste e de ${pct(X.metades[1])} na segunda.${X.metades[1] < 0 ? ' Ou seja, deixou de ganhar.' : ''}</li>` : ''}
+        ${X?.sem_3_melhores != null ? `<li>Sem as 3 melhores operações em ${X.operacoes}, a média da cripto passa de ${pct(X.media)} para ${pct(X.sem_3_melhores)}. Se falhares essas, o resultado é outro.</li>` : ''}
+        <li>Uma notícia má pode fazer o preço saltar abaixo do preço de saída, e a perda é maior do que a prevista.</li>
+        <li>Muita gente usa regras parecidas, e o que resultou antes pode deixar de resultar.</li></ul></details>
+    <p class="muted">Só vale a pena pensar em dinheiro real se, depois de pelo menos 3 meses e 30 vendas, o resultado for positivo. Mesmo assim não garante nada.</p>
     <h2>O teu treino</h2>
     ${T.erro_precos ? `<p class="aviso">${esc(T.erro_precos)}</p>` : ''}
     ${T.posicoes.length ? `<table><tr><th>Ativo</th><th class="n">Custo</th><th class="n">Vale agora</th><th class="n">Resultado</th><th class="n">Sai se descer até</th><th></th></tr>
@@ -368,10 +372,12 @@ const carregarPlano = () => carregar('#kpis', async () => {
     <dt>Perda máxima por compra</dt><dd>${eur(L.perda_max_por_operacao)} (${num(100 * L.perda_max_por_operacao / L.capital_inicial, 1)} %)</dd>
     <dt>Perda máxima por mês</dt><dd>${eur(L.perda_max_mensal)}</dd><dt>Operações em 7 dias</dt><dd>${p.operacoes_7d} de ${num(L.max_operacoes_semana, 0)}</dd>
     <dt>Comissão da cripto</dt><dd>${num(L.comissao_pct, 0, 3)} %</dd><dt>Comissão da bolsa, por ordem</dt><dd>${eur(L.comissao_bolsa_eur)}</dd></dl>
+    ${Object.keys(p.sugeridos).some(k => p.sugeridos[k] !== L[k]) ? `<p class="aviso">Estes limites não são os preparados para 50 € na MEXC: ${eur(p.sugeridos.max_por_operacao)} por compra, ${eur(p.sugeridos.exposicao_max)} ao todo, perda de ${eur(p.sugeridos.perda_max_por_operacao)} por compra.</p><button class="secundario" id="usar-sugeridos">Usar os de 50 € na MEXC</button>` : ''}
     <details><summary>Alterar limites</summary><form id="form-limites" class="formulario" novalidate>
       ${Object.entries({capital_inicial: 'Capital inicial (€, até 100)', max_por_operacao: 'Máximo por compra (€)', exposicao_max: 'Máximo investido ao todo (€)', perda_max_por_operacao: 'Perda máxima por compra (€)',
         perda_max_mensal: 'Perda máxima por mês (€)', max_operacoes_semana: 'Operações em 7 dias', comissao_pct: 'Comissão da cripto (%)', comissao_bolsa_eur: 'Comissão da bolsa, por ordem (€)'}).map(([k, t]) => `<label>${t}<input name="${k}" inputmode="decimal" value="${num(L[k], 0, 3)}"></label>`).join('')}
       <div class="largo"><button class="primario">Guardar limites</button></div><p class="largo" id="msg-limites" role="status"></p></form></details>`;
+  if ($('#usar-sugeridos')) $('#usar-sugeridos').onclick = async e => { e.target.disabled = true; try { await api('/api/limites', p.sugeridos); carregarPlano(); } catch (x) { e.target.disabled = false; $('#msg-limites').textContent = x.message; } };
   $('#form-limites').onsubmit = async e => {
     e.preventDefault();
     try { await api('/api/limites', Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, lerNum(v)]))); carregarPlano(); }

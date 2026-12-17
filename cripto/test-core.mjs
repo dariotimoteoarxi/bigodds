@@ -23,7 +23,7 @@ assert.equal(C.csvIrs([op('compra', 1, 10, '2024-01-01'), op('venda', 1, 30, '20
 // Montante pelo risco: saindo no preço definido, com comissões, perde-se a perda aceite
 const c0 = C.carteira([], agora), m = C.montantePorRisco(LIM, c0, 0.2, 'BTCEUR'), t = 0.004;
 assert.ok(m <= 20 && m * (1 - (1 - t) * 0.8 * (1 - t)) <= 2.01, String(m));
-assert.equal(C.montantePorRisco(LIM, c0, 0.9, 'BTCEUR'), 0);  // menos do que a compra mínima
+assert.equal(C.montantePorRisco({ ...LIM, perda_max_por_operacao: 0.5 }, c0, 0.9, 'BTCEUR'), 0);  // menos do que a compra mínima
 assert.equal(C.perdaAceite(LIM, { realizado: -50 }), 1); assert.equal(C.perdaAceite(LIM, { realizado: 50 }), 2);
 assert.equal(C.arredondarAbaixo(0.0078999, '0.00010000'), 0.0078); assert.equal(C.arredondarAbaixo(0.3, '0.1'), 0.3); assert.equal(C.arredondarAbaixo(3517.9, '1.00'), 3517);
 assert.ok(!C.eur(0.0000031).startsWith('0,0000 '));
@@ -41,15 +41,18 @@ const p = C.periodico(Array(29).fill(10), 5, 4, () => 0); assert.equal(p.periodi
 
 // --- pela API, com a Binance simulada ---
 const analise = { estado: 'esperar', motivos: [], queda: 0.2, media50: 9, fecho: 10, pior7: -0.3, regras: [{ texto: 'O mercado em geral está a subir', ok: false }], passado: null };
-const moeda = (base, x = {}) => ({ par: base + 'EUR', base, preco: 10, var24h: 0, avisos: [], delisting: false, filtros: { step: '0.00100000', tick: '0.01', min_qtd: '0.001', min_total: '5' }, analise, ...x });
+const moeda = (base, x = {}) => ({ par: base + 'EUR', mexc: base + 'EUR', base, preco: 10, var24h: 0, avisos: [], delisting: false, filtros: { step: '0.00100000', tick: '0.01', min_qtd: '0.001', min_total: '5' }, analise, ...x });
 const BASE = { gerado: new Date().toISOString(), mercados: [moeda('BTC'), moeda('LUNA'), moeda('ADA', { delisting: true }), moeda('SOL', { analise: { ...analise, estado: 'cumpre', regras: [] } })], mercado_a_subir: false, comissao_teste: 0.4, contexto: {} };
 const NOT = { itens: [{ titulo: '=x', ativos: ['BTC'], pares: [], importancia: 'media', tema: 'Mercado', data: null }], falhas: [], nota: '' };
 const FECHOS = Array.from({ length: 800 }, (_, i) => [new Date(Date.now() - (799 - i) * 864e5).toISOString().slice(0, 10), 10]);
 const DADOS = { base: BASE, noticias: NOT, 'fechos:BTCEUR': FECHOS };
 let env = falsa(DADOS), vivos = { BTCEUR: [8, 8.1], LUNAEUR: [0, 0], ADAEUR: [1, 1], SOLEUR: [10, 10] };
-globalThis.fetch = () => { throw new Error('a app na Cloudflare não fala com mais ninguém'); };
+// Só pode sair um pedido: a lista completa de preços públicos da MEXC. vivos: {par: [compra, venda]}, ou texto estragado, ou null (MEXC em baixo)
+const mexc = async (u, o = {}) => { assert.equal(u, 'https://api.mexc.com/api/v3/ticker/bookTicker'); assert.ok(!o.method && !o.headers && !o.body); if (!vivos) return new Response('', { status: 503 });
+  return new Response(typeof vivos === 'string' ? vivos : JSON.stringify(Object.entries(vivos).map(([symbol, [b, a]]) => ({ symbol, bidPrice: String(b), askPrice: String(a) })))); };
+globalThis.fetch = mexc;
 const call = async (rota, corpo, chave = 'segredo-de-teste', x = {}) => {
-  const r = await C.handle(new Request('https://x/api/' + rota, { method: corpo === undefined ? 'GET' : 'POST', headers: { ...(chave !== null ? { 'x-chave': encodeURIComponent(chave) } : {}), 'content-type': 'application/json', ...(vivos ? { 'x-precos': typeof vivos === 'string' ? vivos : JSON.stringify(vivos) } : {}) },
+  const r = await C.handle(new Request('https://x/api/' + rota, { method: corpo === undefined ? 'GET' : 'POST', headers: { ...(chave !== null ? { 'x-chave': encodeURIComponent(chave) } : {}), 'content-type': 'application/json', },
     body: corpo === undefined ? undefined : JSON.stringify(corpo), ...x }), env);
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; } return { s: r.status, j };
 };
@@ -62,7 +65,7 @@ assert.equal((await call('plano', undefined, 'maçã:2')).s, 200);  // acentos e
 
 // Verificação pública: diz se funciona, sem dados de ninguém
 let sd = await call('saude', undefined, null); assert.equal(sd.s, 200); assert.deepEqual(Object.keys(sd.j), ['ok', 'analise']);
-assert.equal((await call('pares', undefined, null)).s, 401); assert.equal((await call('pares')).j.length, 4);
+
 
 // Entradas recusadas
 for (const x of [{ preco: '42.406' }, { preco: '42.406,50' }, { quantidade: '-1' }, { quantidade: 'abc' }, { quantidade: '' }, { stop: '11' }, { comissao_eur: '5' }, { justificacao: ' ' }, { par: 'BTCUPEUR' }, { par: 'BTCUSDT' },
@@ -110,12 +113,12 @@ await call('decisoes', { tipo: 'nao_operar', par: 'BTCEUR', justificacao: '=HYPE
 const d = (await call('exportar/diario.csv')).j; assert.ok(d.includes(`"'=HYPERLINK(""x"")"`)); assert.ok(d.includes(';sim;engano'));
 
 // Binance em baixo, análise parada e app acabada de publicar: a banca continua visível e há aviso
-for (const x of [null, '{', '[]', '{"BTCEUR":["x",1]}', '{"BTCEUR":[-1,1],"__proto__":[1,1]}']) { vivos = x; h = (await call('hoje')).j; assert.match(h.alertas.map(a => a.texto).join(), /Sem preços deste momento/); assert.ok(h.precos_de); }
+for (const x of [null, '{', '[]', '{"code":700}', '<html>']) { vivos = x; h = (await call('hoje')).j; assert.match(h.alertas.map(a => a.texto).join(), /Sem preços deste momento/); assert.ok(h.precos_de); }
 vivos = null; assert.match((await call('simular?par=SOLEUR&montante=9')).j.risco.alertas.join(), /última análise/);
 env = falsa({ base: { ...BASE, gerado: '2026-01-01T00:00:00Z' }, noticias: { ...NOT, falhas: ['Binance (anúncios oficiais): HTTPError'] } });
 h = (await call('hoje')).j; assert.equal(h.criterios, null); assert.match(h.alertas[0].texto, /parada/); assert.ok(h.alertas.some(a => /vão sair da Binance/.test(a.texto)));
 assert.equal((await call('simular?par=SOLEUR&montante=9')).j.estado, 'esperar');
-env = falsa(); assert.equal((await call('saude', undefined, null)).s, 503); h = (await call('hoje')).j; assert.equal(h.banca.atual, 100); assert.equal((await call('mercado')).s, 503);
+env = falsa(); assert.equal((await call('saude', undefined, null)).s, 503); h = (await call('hoje')).j; assert.equal(h.banca.atual, 50); assert.equal((await call('mercado')).s, 503);  // sem limites próprios, o ponto de partida são 50 €
 
 // --- bolsa, trading e conta de treino ---
 const vela = { sinal: true, sair: false, maximo20: 98, minimo10: 92, dia: '2026-12-16' };
@@ -124,7 +127,7 @@ const acao = (base, x = {}, a = {}) => ({ par: base + '.EUR', base, classe: 'aco
 const T = { aprovada: true, ativos: 20, operacoes: 900, media: 0.013, media_cara: 0.007, acerto: 0.4, ganham: 14, batem_guardar: 1, anos: 10 };
 const bolsa = (ms, trading = { acoes: T, etf: { ...T, aprovada: false }, cripto: null }) => falsa({ ...DADOS, base: { ...BASE, mercados: [...BASE.mercados, ...ms], trading } });
 const MS = [acao('NVDA'), acao('SOL'), acao('VWCE', { classe: 'etf' }), acao('VELHA', { visto_em: '2026-01-01T00:00:00Z' })];  // SOL.EUR (bolsa) não é SOLEUR (cripto)
-env = bolsa(MS); vivos = { BTCEUR: [10, 10], SOLEUR: [10, 10], 'NVDA.EUR': [1, 1] };
+env = bolsa(MS); vivos = { BTCEUR: [10, 10], SOLEUR: [10, 10], 'NVDA.EUR': [1, 1] }; assert.equal((await call('limites', LIM)).s, 200);
 
 // Comissão fixa: com 1 € por ordem, 20 € não compensam; sem comissão, o montante respeita a perda aceite
 assert.equal(C.montantePorRisco(LIM, c0, 0.1, 'NVDA.EUR'), 0); assert.equal(C.montantePorRisco({ ...LIM, comissao_bolsa_eur: 0 }, c0, 0.1, 'NVDA.EUR'), 20); assert.equal(C.montantePorRisco({ ...LIM, comissao_bolsa_eur: 0 }, c0, 0.2, 'NVDA.EUR'), 10);
@@ -169,15 +172,21 @@ env = mundo([N(), acao('PARADA', { dia: dd(1) }, { trading: sinal }), acao('OURO
 assert.deepEqual((await call('trading')).j.robos, []);  // antes da primeira ronda
 assert.deepEqual(await C.robo(env, PV, meio), ['comprar NVDA.EUR', 'comprar BTCEUR']);  // preço de ontem e classe reprovada não contam
 assert.deepEqual(await C.robo(env, PV, meio), []);
-vivos = { BTCEUR: [10, 10] }; let rb = (await call('trading')).j; assert.equal(rb.robos.length, 2); assert.equal(rb.robos[0].posicoes[0].par, 'NVDA.EUR'); assert.ok(rb.robos[0].banca > 99.8 && rb.robos[0].banca < 100); assert.equal(rb.treino.posicoes.length, 0); assert.equal((await call('plano')).j.historico.length, 0);
+vivos = { BTCEUR: [10, 10] }; let rb = (await call('trading')).j; assert.equal(rb.robos.length, 2); assert.equal(rb.robos[0].posicoes[0].par, 'NVDA.EUR'); assert.ok(rb.robos[0].banca > 49.9 && rb.robos[0].banca < 50); assert.equal(rb.treino.posicoes.length, 0); assert.equal((await call('plano')).j.historico.length, 0);
 muda([N({ trading: { ...sinal, sair: true } }), btcSinal]); assert.deepEqual(await C.robo(env, PV, meio), []);  // o fecho de ontem é anterior à compra: não conta
 assert.deepEqual(await C.robo(env, {}, meio), []); assert.deepEqual(await C.robo(env, { BTCEUR: { bid: 8.9, ask: 9 } }, Date.parse(dd(0) + 'T03:00:00Z')), ['vender BTCEUR']);  // preço de saída, também de noite
 assert.deepEqual(await C.robo(env, PV, meio), []);  // não volta a comprar com o mesmo sinal
 muda([acao('NVDA', { ...fresca2, preco: 85 }, { trading: { ...sinal, sinal: false } }), btcSinal]); assert.deepEqual(await C.robo(env, PV, Date.parse(dd(0) + 'T20:00:00Z')), []);  // bolsa fechada
 assert.deepEqual(await C.robo(env, PV, meio), ['vender NVDA.EUR']);
 const feitos = await C.feitosRobo(env); assert.equal(feitos.length, 4); assert.ok(feitos.every(x => x.texto.startsWith('A fingir'))); assert.match(feitos.map(x => x.texto).join(), /vendeu BTC: perda de/);
-muda(Array.from({ length: 9 }, (_, i) => acao('A' + i, fresca2, { trading: sinal }))); await C.robo(env, PV, meio); rb = (await call('trading')).j.robos[0]; assert.ok(rb.posicoes.length >= 2 && rb.posicoes.length <= 3, String(rb.posicoes.length));  // respeita o máximo investido
+muda(Array.from({ length: 9 }, (_, i) => acao('A' + i, fresca2, { trading: sinal }))); await C.robo(env, PV, meio); rb = (await call('trading')).j.robos[0]; const posto = rb.posicoes.reduce((a, x) => a + x.custo, 0); assert.ok(posto > 20 && posto <= 30, String(posto));  // respeita o máximo investido
 env.DB.s.prepare("update cripto_analise set valor=? where chave='base'").run(JSON.stringify({ ...BASE, gerado: '2026-01-01T00:00:00Z' })); assert.deepEqual(await C.robo(env, PV, meio), []);
+
+// Moeda que na MEXC só se compra com USDT: o preço em euros já paga a troca nos dois sentidos, e o guia explica-a
+env = falsa({ ...DADOS, base: { ...BASE, mercados: [{ ...BASE.mercados[3], mexc: 'SOLUSDT' }] } }); vivos = { SOLUSDT: [11, 11], EURUSDT: [1.1, 1.1] };
+s = (await call('simular?par=SOLEUR&montante=8')).j; perto(s.preco_estimado, 10 * 1.0008); assert.match(s.guia.join(), /troca os euros por USDT.*SOL\/USDT/); assert.ok(s.risco.cenarios[1].resultado_eur < 0);
+vivos = { SOLUSDT: [11, 11] }; assert.match((await call('simular?par=SOLEUR&montante=8')).j.risco.alertas.join(), /última análise/);  // sem câmbio não inventa um preço
+assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limites);
 
 // --- avisos no telemóvel ---
 const DIA = 864e5, as = (dia, hora) => Date.parse(`2026-12-${dia}T${hora}:00Z`);  // no inverno, Lisboa = UTC
@@ -212,6 +221,6 @@ let pedido; globalThis.fetch = async (u, o) => { pedido = [u, JSON.parse(o.body)
 await assert.rejects(enviarAviso('c', { titulo: 'T', texto: 'x', urgente: true }), /429/); assert.equal(pedido[0], 'https://ntfy.sh'); assert.equal(pedido[1].priority, 5);
 
 // O código do servidor não faz pedidos a ninguém; o do telemóvel só lê preços públicos, sem chaves
-const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.ok(!/fetch\(|X-MBX|signature|\/order/.test(codigo)); const av2 = readFileSync(new URL('avisar.mjs', import.meta.url), 'utf8'); assert.ok(!/X-MBX|signature|\/order|apiKey/i.test(av2)); assert.equal(av2.match(/https:\/\/[\w.-]+/g).filter(u => !/^https:\/\/(ntfy\.sh|api\.cloudflare\.com|data-api\.binance\.vision|crypto-mentor\.pages\.dev)$/.test(u)).length, 0);
-const app = readFileSync(new URL('web/app.js', import.meta.url), 'utf8'); assert.deepEqual([...new Set(app.match(/https:\/\/[\w.-]+[\w\/]*/g))], ['https://data-api.binance.vision/api/v3/ticker/bookTicker']); assert.ok(!/X-MBX|signature|\/order/.test(app));
+const codigo = readFileSync(new URL('core.js', import.meta.url), 'utf8'); assert.equal(codigo.match(/fetch\(/g).length, 1); assert.ok(!/X-MBX|X-MEXC|apiKey|signature|\/order/i.test(codigo)); const av2 = readFileSync(new URL('avisar.mjs', import.meta.url), 'utf8'); assert.ok(!/X-MBX|signature|\/order|apiKey/i.test(av2)); assert.equal(av2.match(/https:\/\/[\w.-]+/g).filter(u => !/^https:\/\/(ntfy\.sh|api\.cloudflare\.com|crypto-mentor\.pages\.dev)$/.test(u)).length, 0);
+const app = readFileSync(new URL('web/app.js', import.meta.url), 'utf8'); assert.ok(!/fetch\(['"`]http|binance\.vision|x-precos/.test(app)); assert.ok(!/X-MBX|signature|\/order/.test(app));
 console.log('core: tudo certo');

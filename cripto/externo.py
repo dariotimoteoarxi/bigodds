@@ -11,6 +11,7 @@ import urllib.request
 
 ANFITRIOES = {
     'api.coingecko.com',        # capitalização global e dominância
+    'api.mexc.com',             # moedas e preços da plataforma onde a conta está
     'api.alternative.me',       # índice de medo e ganância
     'www.binance.com',          # anúncios: listagens, delistings, manutenção
     'cointelegraph.com', 'www.theblock.co', 'decrypt.co',  # notícias do setor

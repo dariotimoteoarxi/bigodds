@@ -136,7 +136,7 @@ def avaliar(series, semana=SEMANA):
     series = [s for s in series if len(s) >= 700]
     if not series:
         return None
-    metades, todas, caras, bate, ganha = [], [], [], 0, 0
+    metades, medias, todas, caras, bate, ganha = [], [], [], [], 0, 0
     for m in (0, 1):
         ops, positivos = [], 0
         for s in series:
@@ -144,6 +144,7 @@ def avaliar(series, semana=SEMANA):
             o = operacoes(s, *((200, meio) if m == 0 else (meio, len(s))), CUSTO_BAIXO, semana)
             ops += o
             positivos += math.prod(1 + x for x in o) > 1
+        medias.append(sum(ops) / len(ops) if ops else None)
         metades.append(bool(ops) and sum(ops) > 0 and positivos * 2 > len(series))
     for s in series:
         o = operacoes(s, 200, len(s), CUSTO_BAIXO, semana)
@@ -153,7 +154,7 @@ def avaliar(series, semana=SEMANA):
         ganha += final > 1
         bate += final > s[-1] / s[200]
     media = lambda xs: sum(xs) / len(xs) if xs else None
-    return {'aprovada': all(metades) and len(series) >= 5, 'ativos': len(series), 'operacoes': len(todas), 'media': media(todas),
+    return {'metades': medias, 'sem_3_melhores': media(sorted(todas)[:-3]), 'aprovada': all(metades) and len(series) >= 5, 'ativos': len(series), 'operacoes': len(todas), 'media': media(todas),
             'media_cara': media(caras), 'acerto': sum(x > 0 for x in todas) / len(todas) if todas else None,
             'ganham': ganha, 'batem_guardar': bate, 'anos': round(max(len(s) for s in series) / (semana * 52), 1)}
 

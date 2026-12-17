@@ -86,9 +86,7 @@ def mercados_eur(delist_ativos=frozenset(), delist_pares=frozenset()):
         if base in MEMECOINS:
             avisos.append('Memecoin: preço movido por moda e redes sociais, sem fundamentos; risco extremo.')
         if vol < VOLUME_MINIMO:
-            avisos.append('Pouca gente a comprar e vender em euros: podes não conseguir vender ao preço que vês.')
-        if spread and spread > 0.005:
-            avisos.append(f'Grande diferença entre o preço de compra e o de venda ({spread * 100:.2f} %): é um custo escondido.'.replace('.', ',', 1))
+            avisos.append('Pouca negociação em euros na Binance, de onde vem o histórico: a análise é menos fiável.')
         if dias is not None and dias <= DIAS_NOVO:
             avisos.append(f'Mercado novo ({dias} dias): pouco histórico e oscilações muito fortes.')
         out.append({'par': s, 'base': base, 'classe': 'cripto', 'preco': float(d['lastPrice']), 'var24h': float(d['priceChangePercent']) / 100,
@@ -106,3 +104,37 @@ def _seguro(fn, *a):
         return fn(*a)
     except Exception:
         return None
+
+
+TROCA = 0.0008  # comissão da MEXC no par EUR/USDT, lida na API a 17/12/2026 (a mesma constante está em core.js)
+
+
+def na_mexc(lista, antes=()):
+    """Fica só com as moedas que se compram na MEXC, com o preço de lá em euros. Sem par em euros, passa por USDT e o preço já inclui a troca.
+    O histórico continua a ser o da Binance, porque o dos pares em euros da MEXC é curto."""
+    try:
+        info = {s['symbol']: s for s in externo.obter_json('https://api.mexc.com/api/v3/exchangeInfo')['symbols'] if s['status'] == '1' and s['isSpotTradingAllowed']}
+        livro = {x['symbol']: (float(x['bidPrice'] or 0), float(x['askPrice'] or 0)) for x in externo.obter_json('https://api.mexc.com/api/v3/ticker/bookTicker', ttl=60)}
+        euro_bid, euro_ask = livro['EURUSDT']
+        assert euro_bid > 0 and euro_ask > 0
+    except Exception as e:  # sem resposta: mantém os pares que se conheciam e os preços da Binance, em vez de ficar sem análise
+        velhos = {m['par']: m['mexc'] for m in antes if m.get('mexc')}
+        return [{**m, 'mexc': velhos[m['par']]} for m in lista if m['par'] in velhos] or lista, [f'MEXC: {type(e).__name__}']
+    out = []
+    for m in lista:
+        par = next((p for p in (m['base'] + 'EUR', m['base'] + 'USDT') if p in info and min(livro.get(p, (0, 0))) > 0), None)
+        if not par:
+            continue
+        s, (bid, ask), avisos = info[par], livro[par], list(m['avisos'])
+        if par.endswith('USDT'):
+            bid, ask = bid / euro_ask * (1 - TROCA), ask / euro_bid * (1 + TROCA)
+            avisos.append('Na MEXC só se compra com USDT: tens de trocar os euros primeiro. O preço aqui já inclui o custo dessa troca.')
+        spread = (ask - bid) / ((ask + bid) / 2)
+        if spread > 0.005:
+            avisos.append(f'Grande diferença entre o preço de compra e o de venda na MEXC ({spread * 100:.2f} %): é um custo escondido.'.replace('.', ',', 1))
+        if s.get('st'):
+            avisos.append('A MEXC marcou esta moeda como sendo de risco especial.')
+        casas = lambda n: f'{10 ** -int(n):.{int(n)}f}'
+        out.append({**m, 'mexc': par, 'preco': (bid + ask) / 2, 'spread': spread, 'avisos': avisos, 'filtros': {
+            'step': casas(s['baseAssetPrecision']), 'tick': casas(min(12, int(s['quotePrecision']))), 'min_qtd': s.get('baseSizePrecision') or '0', 'min_total': '1'}})
+    return out, []

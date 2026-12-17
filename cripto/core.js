@@ -1,6 +1,6 @@
-// Crypto Mentor na Cloudflare: o plano de cada pessoa e a análise publicada pelo GitHub, tudo na D1. Não fala com mais ninguém:
-// a Binance (403) e o ntfy.sh (429) recusam pedidos da Cloudflare. Os avisos saem do GitHub (avisar.mjs) e os preços do momento vêm do telemóvel, no cabeçalho x-precos.
-// Modo manual assistido: não existe aqui código que envie ordens, nem chave nenhuma da Binance.
+// Crypto Mentor na Cloudflare: o plano de cada pessoa e a análise publicada pelo GitHub, tudo na D1. O único pedido
+// que faz para fora é a leitura dos preços públicos da MEXC. Os avisos saem do GitHub (avisar.mjs), porque o ntfy.sh (429) recusa pedidos da Cloudflare.
+// Modo manual assistido: não existe aqui código que envie ordens, nem chave nenhuma de plataforma.
 // Plano grátis: 10 ms de CPU por pedido, por isso a análise pesada corre no GitHub (sync.py).
 import { accounts } from '../cloud/worker-core.js';
 import LICOES from './licoes.json' with { type: 'json' };
@@ -16,8 +16,9 @@ export const SCHEMA = [
 ];
 
 const TETO_CAPITAL = 100;  // capital inicial máximo definido pelo utilizador; subir exige mudar o código
-const LIMITES = { capital_inicial: 100, max_por_operacao: 20, exposicao_max: 60, perda_max_por_operacao: 2, perda_max_mensal: 10,
-                  max_operacoes_semana: 3, comissao_pct: 0.4, comissao_bolsa_eur: 1 };
+// Ponto de partida: 50 € na MEXC. Cada pessoa pode mudar os seus em Plano.
+const LIMITES = { capital_inicial: 50, max_por_operacao: 10, exposicao_max: 30, perda_max_por_operacao: 1, perda_max_mensal: 5,
+                  max_operacoes_semana: 3, comissao_pct: 0.05, comissao_bolsa_eur: 1 };
 const NOMES_LIMITES = { capital_inicial: 'O capital inicial', max_por_operacao: 'O máximo por compra', exposicao_max: 'O máximo investido',
   perda_max_por_operacao: 'A perda máxima por compra', perda_max_mensal: 'A perda máxima por mês', max_operacoes_semana: 'O número de operações', comissao_pct: 'A comissão da cripto', comissao_bolsa_eur: 'A comissão da bolsa' };
 export const MODOS = {
@@ -26,16 +27,17 @@ export const MODOS = {
   automatico: { nome: 'Automático', descricao: 'Estratégias documentadas a correr dentro de limites. Desativado por defeito.' },
 };
 const TREINO = ' #treino';  // a conta de treino é outro dono: nunca se mistura com o plano real
-// Robôs: compram e vendem sozinhos, só com dinheiro a fingir, na mesma tabela e com donos próprios. Pagam 0,2 % por ordem, como no teste do histórico
-// (na bolsa a comissão é fixa: 0,04 € em 20 €). O da cripto é uma experiência: ali a estratégia reprovou no teste.
+// Robôs: compram e vendem sozinhos, só com dinheiro a fingir, na mesma tabela e com donos próprios. Na cripto pagam os preços reais de compra
+// e de venda da MEXC e 0,05 %; na bolsa 0,02 € por ordem, 0,2 % de 10 €, como no teste do histórico. O da cripto é uma experiência: ali a estratégia reprovou no teste.
 const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes', 'etf'], so_aprovadas: true }, { dono: '#robo cripto', nome: 'Cripto', classes: ['cripto'], so_aprovadas: false }];
-const LIM_ROBO = { ...LIMITES, max_operacoes_semana: 10, comissao_pct: 0.2, comissao_bolsa_eur: 0.04 };
+const LIM_ROBO = { ...LIMITES, max_operacoes_semana: 10, comissao_bolsa_eur: 0.02 };
+const TROCA = 0.0008;  // comissão da MEXC no par EUR/USDT (ver mercado.py)
 const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
-const MINIMO_ORDEM = 5, DIAS = 864e5, HORAS_VALIDA = 12;
+const MINIMO_ORDEM = 2, DIAS = 864e5, HORAS_VALIDA = 12;
 
 const mau = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }); };
-export const eur = x => {
-  const d = Math.abs(x) >= 1 || x === 0 ? 2 : Math.abs(x) >= 0.01 ? 4 : 8;  // moedas baratas precisam de mais casas
+export const eur = (x, casas) => {
+  const d = casas ?? (Math.abs(x) >= 1 || x === 0 ? 2 : Math.abs(x) >= 0.01 ? 4 : 8);  // moedas baratas precisam de mais casas
   return x.toLocaleString('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' €';
 };
 const soma = xs => xs.reduce((a, b) => a + b, 0);
@@ -180,11 +182,17 @@ async function analise(env, ...chaves) {
   }
   return a;
 }
-// Preços do momento enviados pelo telemóvel; só entram nas contas de quem os envia.
-function lerPrecos(texto) {
-  try {
-    return Object.fromEntries(Object.entries(JSON.parse(texto || '{}')).filter(([, v]) => Array.isArray(v) && v.length === 2 && v.every(x => Number.isFinite(x) && x >= 0)).map(([p, [bid, ask]]) => [p, { bid, ask }]));
-  } catch { return {}; }
+// Preços do momento na MEXC, pelo nome que os pares têm lá. Pede sempre todos, para não revelar que moedas alguém tem.
+export async function precosMexc() {
+  const r = await fetch('https://api.mexc.com/api/v3/ticker/bookTicker', { signal: AbortSignal.timeout(6000) });
+  if (!r.ok) throw new Error('MEXC ' + r.status);
+  return Object.fromEntries((await r.json()).filter(x => /(EUR|USDT)$/.test(x.symbol)).map(x => [x.symbol, { bid: Number(x.bidPrice) || 0, ask: Number(x.askPrice) || 0 }]));
+}
+// Preço de uma moeda na MEXC, em euros. Sem par em euros passa por USDT, e o preço já inclui a troca nos dois sentidos.
+function naMexc(m, vivos) {
+  const l = vivos[m.mexc], e = vivos.EURUSDT;
+  if (!l || !m.mexc.endsWith('USDT')) return l;
+  return e?.bid > 0 && e.ask > 0 ? { bid: l.bid / e.ask * (1 - TROCA), ask: l.ask / e.bid * (1 + TROCA) } : undefined;
 }
 // Se faltar algum preço do momento, usa o da última análise, e a app diz de que horas é.
 function livros(base, pares, vivos) {
@@ -192,7 +200,8 @@ function livros(base, pares, vivos) {
   let de = null;
   for (const m of base?.mercados || []) if (pares.includes(m.par)) {
     if (m.velho) continue;
-    if (eCripto(m.par) && Object.hasOwn(vivos, m.par)) p[m.par] = vivos[m.par];
+    const l = eCripto(m.par) && naMexc(m, vivos);
+    if (l) p[m.par] = l;
     else { p[m.par] = { bid: m.preco, ask: m.preco }; if (eCripto(m.par)) de = base.gerado; }  // os da bolsa são sempre os da análise
   }
   return { de, p };
@@ -230,7 +239,7 @@ async function estadoPlano(env, dono, b, e, vivos) {
   if (L.de) erros.push(`Sem preços deste momento: estes são das ${lisboa(L.de).slice(11, 16)} de ${lisboa(L.de).slice(8, 10)}/${lisboa(L.de).slice(5, 7)}.`);
   const lidas = await env.DB.prepare('select count(*) as n from cripto_licoes where dono=?').bind(dono).first();
   return {
-    modo: { id: 'manual' }, modos: MODOS, limites: lim,
+    modo: { id: 'manual' }, modos: MODOS, limites: lim, sugeridos: LIMITES,
     capital: { inicial: lim.capital_inicial, investido: c.investido, disponivel: lim.capital_inicial + c.realizado - c.investido, reserva_minima: lim.capital_inicial - lim.exposicao_max },
     resultados: { realizado: c.realizado, nao_realizado: r2(aberto), perdas_mes: c.perdas_mes }, posicoes, erro_precos: erros.join(' ') || null, sem_preco: sem,
     historico: todas.toReversed().slice(0, 100).map(({ simulacao, dono: _, ...d }) => d), desempenho: desempenho(decs, c.vendas), operacoes_7d: c.operacoes_7d,
@@ -317,7 +326,7 @@ async function contaFingida(env, dono, b, vivos) {
 }
 async function trading(env, dono, vivos) {
   const { base: b, robo: ronda } = await analise(env, 'base', 'robo'), e = await ler(env, dono);
-  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null, treino: await contaFingida(env, dono + TREINO, b, vivos),
+  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null, limites_robo: LIM_ROBO, treino: await contaFingida(env, dono + TREINO, b, vivos),
     robos: ronda ? await Promise.all(ROBOS.map(async r => ({ nome: r.nome, experiencia: !r.so_aprovadas, ...await contaFingida(env, r.dono, b, vivos) }))) : [], ronda,
     ativos: (b?.mercados || []).filter(m => !m.velho && !m.delisting && m.analise.queda).map(m => ({ par: m.par, base: m.base, nome: m.nome, classe: m.classe || 'cripto' })) };
 }
@@ -344,13 +353,13 @@ async function treinar(env, conta, d, vivos, porque = 'Treino') {
 export async function robo(env, vivos, agora = Date.now()) {
   const { base: b, robo: antes } = await analise(env, 'base', 'robo'), feitas = [], hora = lisboa(agora), t = b?.trading || {};
   if (!b || b.velha) return feitas;
-  const fresco = m => eCripto(m.par) ? vivos[m.par]?.bid > 0 && vivos[m.par].ask > 0 : m.dia === hora.slice(0, 10) && hora.slice(11, 16) >= '08:15' && hora.slice(11, 16) < '16:30' && agora - Date.parse(m.visto_em) < 36e5;
+  const fresco = m => eCripto(m.par) ? naMexc(m, vivos)?.bid > 0 && naMexc(m, vivos).ask > 0 : m.dia === hora.slice(0, 10) && hora.slice(11, 16) >= '08:15' && hora.slice(11, 16) < '16:30' && agora - Date.parse(m.visto_em) < 36e5;
   for (const r of ROBOS) {
     const ms = b.mercados.filter(m => r.classes.includes(m.classe || 'cripto') && fresco(m));
     const negociar = async (m, d, porque) => { await treinar(env, r.dono, { ...d, par: m.par }, vivos, porque); feitas.push(d.acao + ' ' + m.par); };
     let e = await ler(env, r.dono);
     for (const m of ms) {
-      const x = e.c.abertas[m.par], porque = x && motivoSaida(x, eCripto(m.par) ? vivos[m.par].bid : m.preco, m.analise.trading);
+      const x = e.c.abertas[m.par], porque = x && motivoSaida(x, eCripto(m.par) ? naMexc(m, vivos).bid : m.preco, m.analise.trading);
       if (porque) await negociar(m, { acao: 'vender' }, porque);
     }
     for (const m of ms) {
@@ -418,7 +427,7 @@ async function simular(env, dono, q, vivos) {
   const [{ base: b }, { lim, c }] = await Promise.all([analise(env, 'base'), ler(env, dono)]), m = b?.mercados.find(x => x.par === par), a = m?.analise;
   if (!m || !a.queda || m.velho) mau('Não há dados suficientes para simular este ativo.');
   if (m.delisting) mau(`A Binance anunciou a saída de ${m.base}: a simulação de compra está bloqueada.`);
-  const L = livros(b, [par], vivos), { bid, ask } = L.p[par], cripto = eCripto(par), custo = v => comissao(lim, par, v);
+  const L = livros(b, [par], vivos), { bid, ask } = L.p[par], cripto = eCripto(par), usdt = cripto && m.mexc?.endsWith('USDT'), custo = v => comissao(lim, par, v);
   const preco = limite ? arredondarAbaixo(limite, m.filtros.tick) : ask;
   if (!(preco > 0 && bid > 0 && ask >= bid)) mau('Sem preço válido para este ativo. Confirma o preço limite.');
   const qtd = arredondarAbaixo((cripto ? montante : montante - custo(montante)) / preco, m.filtros.step), ordem = qtd * preco;
@@ -429,10 +438,10 @@ async function simular(env, dono, q, vivos) {
   if (L.de) avisos.push('Sem o preço deste momento: usei o da última análise.');
   if (perda > aceite * 1.02) {
     const max = montantePorRisco(lim, c, a.queda, par, montante);
-    avisos.push(`Se correr mal e saíres ao preço definido, perdes cerca de ${eur(perda)}: mais do que os ${eur(aceite)} que aceitas perder. ${max ? `Para respeitar isso, põe no máximo ${eur(max)}.` : 'Nem a compra mínima respeita esse limite.'}`);
+    avisos.push(`Se correr mal e saíres ao preço definido, perdes cerca de ${eur(perda, 2)}: mais do que os ${eur(aceite, 2)} que aceitas perder. ${max ? `Para respeitar isso, põe no máximo ${eur(max)}.` : 'Nem a compra mínima respeita esse limite.'}`);
   }
   const ida = custo(gasto), volta = custo(liq * ref);
-  if (!cripto && (ida + volta) / gasto > 0.01) avisos.unshift(`Só em comissões perdes ${eur(ida + volta)}, ${(100 * (ida + volta) / gasto).toFixed(1).replace('.', ',')} % do que investes. Se a tua corretora cobrar menos do que ${eur(lim.comissao_bolsa_eur)} por ordem, muda isso em Plano.`);
+  if (!cripto && (ida + volta) / gasto > 0.01) avisos.unshift(`Só em comissões perdes ${eur(ida + volta, 2)}, ${(100 * (ida + volta) / gasto).toFixed(1).replace('.', ',')} % do que investes. Se a tua corretora cobrar menos do que ${eur(lim.comissao_bolsa_eur)} por ordem, muda isso em Plano.`);
   const falhas = verificarLimites(lim, c, gasto);
   return {
     par, cripto: m.base, nome: m.nome, bolsa: !cripto, tipo: `compra (${limite ? 'limite' : 'mercado'})`, quantidade: qtd, quantidade_recebida: Number(liq.toFixed(10)), preco_estimado: preco, exposicao_total_eur: r2(gasto),
@@ -441,17 +450,19 @@ async function simular(env, dono, q, vivos) {
     risco: { preco_stop: stop, perda_no_stop_eur: r2(perda), preco_equilibrio: cripto ? gasto / (liq * (1 - lim.comissao_pct / 100)) : (gasto + lim.comissao_bolsa_eur) / liq, alertas: avisos, cenarios: [
       saida('Subida típica em 7 dias', ref / Math.sqrt(1 - a.queda)), saida('Preço igual: só pagas custos', ref), saida('Descida típica em 7 dias', ref * Math.sqrt(1 - a.queda)),
       saida('Descida forte em 7 dias', ref * (1 - a.queda)), saida('Pior queda em 7 dias dos últimos 90 dias', ref * (1 + a.pior7))] },
-    invalidacao: [`O preço desce até ${eur(stop)} (perdes cerca de ${eur(perda)}).`, cripto ? `O dia fecha abaixo do preço médio dos últimos 50 dias (${eur(a.media50)}), se estava acima quando compraste.` : `Em trading: o dia fecha abaixo do mínimo de 10 dias (${eur(a.trading.minimo10)}).`],
+    invalidacao: [`O preço desce até ${eur(stop)} (perdes cerca de ${eur(perda, 2)}).`, cripto ? `O dia fecha abaixo do preço médio dos últimos 50 dias (${eur(a.media50)}), se estava acima quando compraste.` : `Em trading: o dia fecha abaixo do mínimo de 10 dias (${eur(a.trading.minimo10)}).`],
     limites: { dentro: !falhas.length, falhas },
     guia: !cripto ? ['Usa uma corretora autorizada: confirma-a no registo da CMVM.', `Procura pelo código ISIN ${m.isin} e confirma que o nome é ${m.nome}.`,
       'Compra a ação ou o fundo a sério. Não uses CFD, margem, alavancagem nem derivados: a corretora pode mostrá-los ao lado.',
       `Escolhe Comprar, ordem limite, preço ${eur(preco)}, com a bolsa aberta. Esta quantidade é uma fração (${String(qtd).replace('.', ',')}): nem todas as corretoras as vendem.`,
       'Antes de confirmar, vê a comissão e, se a cotação for em dólares, o custo do câmbio.', `Cria uma ordem de venda (stop) em ${eur(stop)}, ou pelo menos um alerta de preço. Se a bolsa abrir em queda, podes vender abaixo disso.`,
-      'Regista aqui a operação com o preço e a comissão que pagaste.'] : ['Usa uma plataforma autorizada na União Europeia (confirma no registo da CMVM ou da ESMA). Os preços daqui são da Binance: noutra plataforma variam um pouco.',
-      `Na negociação à vista (Spot), procura ${m.base}/EUR. Não uses margem, futuros nem alavancagem.`, `Escolhe Comprar, ordem «${limite ? `Limite», preço ${eur(preco)}` : 'Mercado»'}.`,
+      'Regista aqui a operação com o preço e a comissão que pagaste.'] : ['A MEXC não tem licença europeia: não deixes lá mais do que aceitas perder.',
+      ...(usdt ? ['Primeiro troca os euros por USDT, no par EUR/USDT.'] : []),
+      `Na MEXC, na negociação à vista (Spot), procura ${m.base}/${usdt ? 'USDT' : 'EUR'}. Não uses futuros, margem nem alavancagem.`,
+      usdt ? 'Escolhe Comprar, ordem «Limite», ao preço que aparecer lá em USDT. O daqui está em euros e já inclui a troca.' : `Escolhe Comprar, ordem «Limite», preço ${eur(preco)}. A ordem «Mercado» pode sair mais cara.`,
       `Montante: ${eur(gasto)} (cerca de ${String(qtd).replace('.', ',')} ${m.base}).`, 'Antes de confirmar, vê a comissão. Se for maior do que a desta simulação, o resultado piora.',
       `Cria logo a ordem de venda (stop) em ${eur(stop)}, ou pelo menos um alerta de preço.`, 'Regista aqui a operação com o preço e a comissão que pagaste.'],
-    fontes: [cripto ? { fonte: 'Binance, dados públicos', obtido_em: L.de || new Date().toISOString() } : { fonte: 'Yahoo Finance, com atraso', obtido_em: m.visto_em }, { fonte: 'Análise da Crypto Mentor', obtido_em: b.gerado }],
+    fontes: [cripto ? { fonte: 'MEXC, preços públicos', obtido_em: L.de || new Date().toISOString() } : { fonte: 'Yahoo Finance, com atraso', obtido_em: m.visto_em }, { fonte: 'Análise da Crypto Mentor', obtido_em: b.gerado }],
   };
 }
 
@@ -566,10 +577,9 @@ export async function handle(request, env) {
     if (chave) await new Promise(r => setTimeout(r, 800));  // adivinhar palavras-passe fica impraticável
     return json(401, { erro: chave ? 'Palavra-passe errada. É a mesma do Bigodds.' : 'Entra com a tua palavra-passe.' });
   }
-  const vivos = lerPrecos(request.headers.get('x-precos'));
+  const vivos = /^(hoje|plano|simular|trading|treino)$/.test(rota) ? await precosMexc().catch(() => ({})) : {};  // sem eles a app usa os da última análise e avisa
   try {
     if (request.method === 'GET') switch (rota) {
-      case 'pares': return json(200, ((await analise(env, 'base')).base?.mercados || []).map(m => m.par).filter(eCripto));
       case 'trading': return json(200, await trading(env, dono, vivos));
       case 'hoje': return json(200, await hoje(env, dono, vivos));
       case 'plano': return json(200, await estadoPlano(env, dono, (await analise(env, 'base')).base, await ler(env, dono), vivos));

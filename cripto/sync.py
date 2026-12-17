@@ -20,7 +20,7 @@ import criterios
 import mercado
 import noticias
 
-COMISSAO_PCT = 0.4  # a do teste do passado; a de cada pessoa só conta nas contas dela (core.js)
+COMISSAO_PCT = 0.1  # no teste do passado; com DESLIZE dá 0,2 % por ordem, o custo real num par em euros da MEXC (metade da diferença de preços e até 0,05 %)
 
 
 def _velas(par):
@@ -38,6 +38,7 @@ def recolher(fontes_anteriores, antes=None):
     lista, fontes = mercado.mercados_eur(*delist)
     if not lista:
         raise SystemExit('A Binance não devolveu mercados: mantém-se a última análise publicada.')
+    lista, falhas_mexc = mercado.na_mexc(lista, antes.get('mercados', []))
     n = noticias.noticias(simbolos={m['base'] for m in lista})
     crit = criterios.analisar(lista, COMISSAO_PCT)
     velhos, em = [m for m in antes.get('mercados', []) if m.get('classe', 'cripto') != 'cripto'], antes.get('bolsa_em')
@@ -51,6 +52,8 @@ def recolher(fontes_anteriores, antes=None):
             testes = antes.get('trading') or testes  # a fonte falhou: fica o que se sabia
     cripto = [[f for _, f in v] for m in lista if m['liquido'] and not m['memecoin'] and not m['novo'] and (v := _velas(m['par']))]
     testes = {**testes, 'cripto': bolsa.avaliar(cripto, 7)}
+    ctx = mercado.contexto()
+    ctx['falhas'] = ctx['falhas'] + falhas_mexc
     ativos = {a['par']: a for a in crit['ativos']}
     for a in crit['ativos']:
         if 'regras' in a and (v := _velas(a['par'])):  # só as que passaram nos filtros de liquidez, idade e tipo
@@ -59,7 +62,7 @@ def recolher(fontes_anteriores, antes=None):
         'base': {'gerado': agora.isoformat(timespec='seconds'), 'bolsa_em': em, 'trading': testes,
                  'mercados': [{**m, 'analise': ativos[m['par']]} for m in lista] + da_bolsa, 'fontes': fontes + [crit['fonte']],
                  'mercado_a_subir': crit['mercado_a_subir'], 'comissao_teste': COMISSAO_PCT,
-                 'contexto': {**mercado.contexto(), 'bolsa': bolsa.contexto(da_bolsa)}},
+                 'contexto': {**ctx, 'bolsa': bolsa.contexto(da_bolsa)}},
         'noticias': n,
         'oportunidades': analise.oportunidades(lista),
         'fontes': noticias._ultimo_bom,
