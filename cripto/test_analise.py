@@ -10,6 +10,7 @@ import bolsa
 import criterios
 import externo
 import mercado
+import tct
 import noticias
 import sync
 
@@ -127,6 +128,51 @@ class Mexc(unittest.TestCase):
         with mock.patch.object(externo, 'obter_json', side_effect=OSError):
             lista, falhas = mercado.na_mexc(self.LISTA, [{'par': 'AAAEUR', 'mexc': 'AAAEUR'}])
         self.assertEqual(([m['par'] for m in lista], lista[0]['preco'], falhas), (['AAAEUR'], 9.0, ['MEXC: OSError']))
+
+
+class Tct(unittest.TestCase):
+    def velas(self, n=9000, seed=3):
+        r, p, out, t = random.Random(seed), 20000.0, [], 1_700_000_100_000
+        for i in range(n):
+            t += tct.VELA if i % 276 else 3_900_000  # uma pausa por dia
+            a, p = p, p + r.gauss(0, 12)
+            out.append((t, a, max(a, p) + abs(r.gauss(0, 5)), min(a, p) - abs(r.gauss(0, 5)), p))
+        return out
+
+    def test_aos_bocados_da_o_mesmo_e_nao_muda_o_passado(self):
+        v = self.velas()
+        inicio = tct.atualizar(None, v[:1000])
+        self.assertEqual((inicio['vendas'], inicio['desde']), (0, v[999][0]))
+        tudo, e = tct.atualizar(inicio, v), inicio
+        for k in range(1000, len(v) + 1, 211):
+            e2 = tct.atualizar(e, v[:k])
+            self.assertEqual(e2['ops'][:len(e['ops'])], e['ops'])
+            e = e2
+        e = tct.atualizar(e, v)
+        self.assertEqual(e, tudo)
+        self.assertGreater(tudo['vendas'], 8)
+        self.assertEqual({o['lado'] for o in tudo['ops']}, {1, -1})
+        for o in tudo['ops']:
+            self.assertGreater(o['abriu'], inicio['desde'])
+            self.assertLess(o['fechou'] - o['abriu'], 24 * 36e5)  # nunca passa de um dia para o outro
+            self.assertGreater(o['resultado'], -0.5)
+            self.assertLessEqual(0, (o['alvo'] - o['entrada']) * o['lado'])
+
+    def test_sinal_so_com_o_passado(self):
+        v = self.velas(3000)
+        s = tct.sinais(v)
+        self.assertTrue(s)
+        for i in s:
+            self.assertEqual(tct.sinais(v[:i + 1])[i], s[i])
+
+    def test_vela_por_fechar_nao_conta_e_fonte_em_baixo_nao_estraga(self):
+        agora = 1_700_000_100_000 // tct.VELA * tct.VELA
+        ts = [(agora - tct.VELA * k) // 1000 for k in (6, 4, 3, 1)] + [agora // 1000 + 32]
+        q = {k: [1.0] * 5 for k in ('open', 'high', 'low', 'close')}
+        with mock.patch.object(externo, 'obter_json', return_value={'chart': {'result': [{'timestamp': ts, 'indicators': {'quote': [q]}}]}}):
+            self.assertEqual([x[0] // 1000 for x in tct.velas(agora)], ts[:2])
+        with mock.patch.object(externo, 'obter_json', side_effect=OSError), mock.patch('builtins.print'):
+            self.assertEqual(sync._tct({'ops': []}, dt.datetime.now(dt.timezone.utc)), {})
 
 
 class Bolsa(unittest.TestCase):

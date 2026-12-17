@@ -19,6 +19,7 @@ import bolsa
 import criterios
 import mercado
 import noticias
+import tct
 
 COMISSAO_PCT = 0.1  # no teste do passado; com DESLIZE dá 0,2 % por ordem, o custo real num par em euros da MEXC (metade da diferença de preços e até 0,05 %)
 
@@ -30,7 +31,16 @@ def _velas(par):
         return None
 
 
-def recolher(fontes_anteriores, antes=None):
+def _tct(antes, agora):
+    try:
+        novo = tct.atualizar(antes, tct.velas(int(agora.timestamp() * 1000)))
+    except (OSError, ValueError, LookupError, TypeError) as e:  # uma experiência não trava a análise: fica o que estava
+        print('robô TCT sem dados:', type(e).__name__)
+        return {}
+    return {'tct': novo} if novo else {}
+
+
+def recolher(fontes_anteriores, antes=None, tct_antes=None):
     """antes: a última análise publicada ('base'). Fora do horário das bolsas aproveita-a, e só volta a pedir de 6 em 6 horas."""
     agora, antes = dt.datetime.now(dt.timezone.utc), antes or {}
     noticias._ultimo_bom.update(fontes_anteriores)  # um delisting já anunciado não desaparece se a fonte falhar hoje
@@ -71,6 +81,7 @@ def recolher(fontes_anteriores, antes=None):
         'fontes': noticias._ultimo_bom,
         **{'fechos:' + m['par']: velas for m in lista if (velas := _velas(m['par']))},
         **fechos_bolsa,
+        **_tct(tct_antes, agora),
     }
 
 
@@ -82,9 +93,9 @@ if __name__ == '__main__':
     else:
         from cf import CF
         cf = CF()
-        antes = cf.query("select chave, valor from cripto_analise where chave in ('fontes', 'base')")
+        antes = cf.query("select chave, valor from cripto_analise where chave in ('fontes', 'base', 'tct')")
         antes = {x['chave']: json.loads(x['valor']) for x in antes}
-        tudo = recolher(antes.get('fontes', {}), antes.get('base'))
+        tudo = recolher(antes.get('fontes', {}), antes.get('base'), antes.get('tct'))
         # D1 e não KV: a KV grátis só aceita 1000 escritas por dia e o Bigodds precisa delas.
         # Em grupos, porque a D1 aceita até 100 valores por pedido; a 'base' vai no último, quando o resto já está.
         linhas = [(k, json.dumps(tudo[k], ensure_ascii=False, separators=(',', ':'))) for k in sorted(tudo, key=lambda k: k == 'base')]

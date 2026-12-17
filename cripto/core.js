@@ -328,14 +328,17 @@ async function contaFingida(env, dono, b, vivos) {
     posicoes: p.posicoes.map(x => ({ ...x, base: sigla(x.par), sair: dono === '#robo nasdaq' ? null : motivoSaida(x, x.preco_atual, f[x.par]?.analise.trading) })),
     fechadas: e.c.vendas.slice(-10).toReversed().map(v => ({ data: v.data, base: sigla(v.par), nome: f[v.par]?.nome, resultado: r2(v.resultado) })) };
 }
+// O robô TCT (tct.py) corre na análise, vela a vela. Aqui só se mostra o que ele registou.
+const contaTct = t => ({ nome: 'Nasdaq TCT', tct: true, banca: r2(t.banca), inicial: t.inicial, desempenho: { vendas: t.vendas, ganhas: t.ganhas }, posicoes: [], desde: t.desde, visto: t.visto,
+  aberta: t.aberta && { ...t.aberta, preco: t.preco }, fechadas: t.ops.slice(-10).toReversed().map(o => ({ data: lisboa(o.fechou), base: 'Nasdaq', nome: o.lado > 0 ? 'Subida' : 'Descida', resultado: r2(o.resultado) })) });
 async function trading(env, dono, vivos) {
-  const { base: b, robo: ronda } = await analise(env, 'base', 'robo'), e = await ler(env, dono);
+  const { base: b, robo: ronda, tct } = await analise(env, 'base', 'robo', 'tct'), e = await ler(env, dono);
   return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null, limites_robo: LIM_ROBO,
     dia: Object.fromEntries(['cripto', 'etf'].filter(k => b?.trading?.['dia_' + k] && !b.velha).map(k => [k, { ...b.trading['dia_' + k], lista: b.trading['dia_' + k].lista.map(x => {
       const m = b.mercados.find(m => m.par === x.par), risco = e.lim.capital_inicial * RISCO_DIA;
       return { ...x, base: sigla(x.par), nome: m?.nome, classe: m?.classe || 'cripto', mexc: m?.mexc, risco, montante: Math.min(risco / (x.movimento + x.custo), e.lim.max_por_operacao) };
     }) }])), nasdaq: (m => m && !m.velho ? { par: m.par, nome: m.nome, isin: m.isin, preco: m.preco, dia_preco: m.dia, ...m.analise.mensal } : null)(b?.mercados.find(m => m.analise.mensal)), treino: await contaFingida(env, dono + TREINO, b, vivos),
-    robos: ronda ? await Promise.all(ROBOS.map(async r => ({ nome: r.nome, experiencia: r.so_aprovadas === false, ...await contaFingida(env, r.dono, b, vivos) }))) : [], ronda,
+    robos: ronda ? await Promise.all(ROBOS.map(async r => ({ nome: r.nome, experiencia: r.so_aprovadas === false, ...await contaFingida(env, r.dono, b, vivos) }))).then(rs => tct ? [...rs, contaTct(tct)] : rs) : [], ronda,
     ativos: (b?.mercados || []).filter(m => !m.velho && !m.delisting && m.analise.queda).map(m => ({ par: m.par, base: m.base, nome: m.nome, classe: m.classe || 'cripto' })) };
 }
 // Compra ou vende a fingir ao preço do momento. Passa pelas mesmas validações do plano real, noutra conta.
@@ -393,12 +396,14 @@ export async function robo(env, vivos, agora = Date.now()) {
 }
 // O que os robôs fizeram nos últimos 2 dias, para os avisos.
 export async function feitosRobo(env, agora = Date.now()) {
-  const desde = lisboa(agora - 2 * DIAS), out = [];
+  const desde = lisboa(agora - 2 * DIAS), out = [], { tct } = await analise(env, 'tct');
+  for (const o of tct?.ops || []) if (o.fechou >= agora - 2 * DIAS) out.push({ chave: 'tct:' + o.fechou, titulo: 'Crypto Mentor: robô TCT',
+    texto: `A fingir, no Nasdaq: fechou uma aposta na ${o.lado > 0 ? 'subida' : 'descida'} com ${o.resultado < 0 ? 'perda' : 'ganho'} de ${eur(Math.abs(r2(o.resultado)), 2)}. Não é um conselho para fazeres igual.` });
   for (const r of ROBOS) {
     const { decs, c } = await ler(env, r.dono);
     for (const d of decs.filter(x => x.data >= desde)) {
       const v = d.tipo === 'venda' && c.vendas.find(x => x.par === d.par && x.data === d.data);
-      out.push({ chave: 'robo:' + d.id, titulo: 'Crypto Mentor: robô', texto: `A fingir, o robô ${v ? `vendeu ${sigla(d.par)}: ${v.resultado < 0 ? 'perda' : 'ganho'} de ${eur(Math.abs(r2(v.resultado)))}.` : `comprou ${eur(r2(d.quantidade * d.preco))} de ${sigla(d.par)}.`} ${d.justificacao} Não é um conselho para fazeres igual.` });
+      out.push({ chave: 'robo:' + d.id, titulo: 'Crypto Mentor: robô', texto: `A fingir, o robô ${v ? `vendeu ${sigla(d.par)}: ${v.resultado < 0 ? 'perda' : 'ganho'} de ${eur(Math.abs(r2(v.resultado)), 2)}.` : `comprou ${eur(r2(d.quantidade * d.preco), 2)} de ${sigla(d.par)}.`} ${d.justificacao} Não é um conselho para fazeres igual.` });
     }
   }
   return out;

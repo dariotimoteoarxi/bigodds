@@ -195,6 +195,11 @@ assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limi
   const x = (await call('trading')).j, r = x.robos[2]; assert.equal(x.nasdaq.dentro, true); assert.ok(r.posicoes[0].custo > 49.9 && !r.posicoes[0].stop && !r.posicoes[0].sair);
   muda([Q(false, ontem)]); assert.deepEqual(await C.robo(env, {}, meio), []);  // o mesmo fecho de mês não conta duas vezes
   env.DB.s.prepare('update cripto_decisoes set data=? where dono=?').run(dd(3) + 'T10:00:00', dono); assert.deepEqual(await C.robo(env, {}, meio), ['vender SXRV.EUR']); }
+// Robô TCT: só se mostra o que a análise registou, e avisa quando fecha
+{ const op = { lado: -1, abriu: meio - 72e5, entrada: 25000, saida: 25050, alvo: 24900, risco: 0.25, fechou: meio - 36e5, preco: 25050, resultado: -0.275 };
+  env = falsa({ ...DADOS, robo: { desde: dd(1), visto: agora }, tct: { desde: meio - 864e5, visto: meio, banca: 49.725, inicial: 50, vendas: 1, ganhas: 0, ops: [op], aberta: { ...op, lado: 1, saida: 24950, alvo: 25100 }, preco: 25010 } });
+  const r = (await call('trading')).j.robos.at(-1); assert.equal(r.nome, 'Nasdaq TCT'); assert.equal(r.fechadas[0].resultado, -0.28); assert.equal(r.aberta.preco, 25010); assert.equal(r.desempenho.vendas, 1);
+  assert.match((await C.feitosRobo(env, meio))[0].texto, /descida com perda de 0,2[78] €/); assert.equal((await C.feitosRobo(env, meio + 3 * 864e5)).length, 0); }
 // A D1 recusa às vezes um pedido válido (401): tenta de novo, mas não para sempre
 { let n = 0; const recusa = k => { n = 0; globalThis.fetch = async u => ++n <= k ? new Response('', { status: 401 }) : Response.json({ result: u.includes('?name=') ? [{ name: 'bigodds', uuid: 'x' }] : [{ results: [{ a: 1 }] }] }); };
   recusa(2); assert.deepEqual(await (await d1('t', 'c', 0)).prepare('x').first(), { a: 1 }); recusa(9); await assert.rejects(d1('t', 'c', 0), /D1 401/); assert.equal(n, 3); globalThis.fetch = mexc; }

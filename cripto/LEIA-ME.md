@@ -91,6 +91,8 @@ Da Binance só se usa `data-api.binance.vision`, que não aceita ordens. Da MEXC
   Não prevê a direção: nenhuma das formas de escolher testadas a 17/12/2026 (subida de ontem, de 20 ou 60 dias, volume, viragem) ganhou de forma estável com custos.
 - **Nasdaq, um só gráfico** (`bolsa.mensal()`): no último fecho de cada mês, dentro se estiver acima da média de 200 dias, fora se não. O robô `#robo nasdaq` segue-a
   com 50 € a fingir, sem preço de saída, como no teste. Os números dos testes rejeitados no ecrã são de 17/12/2026 e não são recalculados.
+- **Robô TCT** (`tct.py`): o modelo TCT no Nasdaq (futuros NQ, velas de 5 minutos, a subir e a descer), com 50 € a fingir e 0,5 % por operação. Corre dentro da análise,
+  só com velas fechadas, e guarda o estado em `cripto_analise`, chave `tct`. O que regista nunca é reescrito. Pode atrasar 30 minutos a mostrar, sem mudar o resultado.
 - **Testadas e rejeitadas a 17/12/2026**: modelo TCT (três toques e quebra de estrutura) em cripto e compra de moedas novas. Resumo no ecrã Trading.
 - **Robôs** (`robo()` em `core.js`, chamado por `avisar.mjs` em cada ronda): compram e vendem sozinhos com 50 € a fingir cada um, a arriscar 0,5 % (0,25 €) por operação, um em ações
   e fundos, outro em cripto (experiência, porque ali a estratégia reprovou). Pagam os preços reais de compra e venda da MEXC. Não há ligação a nenhuma plataforma.
