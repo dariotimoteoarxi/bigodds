@@ -30,7 +30,8 @@ const TREINO = ' #treino';  // a conta de treino é outro dono: nunca se mistura
 // Robôs: compram e vendem sozinhos, só com dinheiro a fingir, na mesma tabela e com donos próprios. Na cripto pagam os preços reais de compra
 // e de venda da MEXC e 0,05 %; na bolsa meio cêntimo por ordem, cerca de 0,2 % das compras de 2 a 3 € que fazem, como no teste do histórico. O da cripto é uma experiência: ali a estratégia reprovou no teste.
 const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes', 'etf'], so_aprovadas: true }, { dono: '#robo cripto', nome: 'Cripto', classes: ['cripto'], so_aprovadas: false },
-  { dono: '#robo nasdaq', nome: 'Nasdaq', mensal: true }];  // um só gráfico, uma decisão por mês, com o dinheiro todo (ver mensal em bolsa.py)
+  { dono: '#robo nasdaq', nome: 'Nasdaq', mensal: true },  // um só gráfico, uma decisão por mês, com o dinheiro todo (ver mensal em bolsa.py)
+  { dono: '#robo tendencia', nome: 'Leitura do gráfico', leitura: ['BTCEUR', 'ETHEUR'] }];  // metade da banca para cada, uma decisão por dia (ver tendencia.py)
 // Arriscam 0,5 % da banca por operação (pedido a 17/12/2026). As compras ficam perto de 1 €, o mínimo da MEXC: com dinheiro real, uma posição
 // que caísse abaixo disso podia não se conseguir vender.
 const LIM_ROBO = { ...LIMITES, perda_max_por_operacao: LIMITES.capital_inicial * 0.005, minimo_ordem: 1, max_operacoes_semana: 10, comissao_bolsa_eur: 0.005 };
@@ -325,15 +326,22 @@ function motivoSaida(x, preco, t) {
 async function contaFingida(env, dono, b, vivos) {
   const e = await ler(env, dono), p = await estadoPlano(env, dono, b, e, vivos), f = Object.fromEntries((b?.mercados || []).map(m => [m.par, m]));
   return { banca: r2(p.capital.disponivel + soma(p.posicoes.map(x => x.valor_liquido ?? x.custo))), inicial: p.capital.inicial, disponivel: p.capital.disponivel, desempenho: p.desempenho, erro_precos: p.erro_precos,
-    posicoes: p.posicoes.map(x => ({ ...x, base: sigla(x.par), sair: dono === '#robo nasdaq' ? null : motivoSaida(x, x.preco_atual, f[x.par]?.analise.trading) })),
+    posicoes: p.posicoes.map(x => ({ ...x, base: sigla(x.par), sair: /^#robo (nasdaq|tendencia)$/.test(dono) ? null : motivoSaida(x, x.preco_atual, f[x.par]?.analise.trading) })),
     fechadas: e.c.vendas.slice(-10).toReversed().map(v => ({ data: v.data, base: sigla(v.par), nome: f[v.par]?.nome, resultado: r2(v.resultado) })) };
 }
 // O robô TCT (tct.py) corre na análise, vela a vela. Aqui só se mostra o que ele registou.
 const contaTct = t => ({ nome: 'Nasdaq TCT', tct: true, banca: r2(t.banca), inicial: t.inicial, desempenho: { vendas: t.vendas, ganhas: t.ganhas }, posicoes: [], desde: t.desde, visto: t.visto,
   aberta: t.aberta && { ...t.aberta, preco: t.preco }, fechadas: t.ops.slice(-10).toReversed().map(o => ({ data: lisboa(o.fechou), base: 'Nasdaq', nome: o.lado > 0 ? 'Subida' : 'Descida', resultado: r2(o.resultado) })) });
+// Leitura do gráfico de um ativo (tendencia.py), com os fechos dos últimos 180 dias.
+async function leitura(env, par) {
+  validarPar(par);
+  const { base: b, ...f } = await analise(env, 'base', 'fechos:' + par), m = b?.mercados.find(x => x.par === par && x.analise.tendencia && !x.velho);
+  if (!m || b.velha) mau('Sem leitura para este ativo agora.', 503);
+  return { par, base: m.base, nome: m.nome, classe: m.classe || 'cripto', mexc: m.mexc, ...m.analise.tendencia, serie: (f['fechos:' + par] || []).filter(x => x[0] <= m.analise.tendencia.dia).slice(-180) };
+}
 async function trading(env, dono, vivos) {
   const { base: b, robo: ronda, tct } = await analise(env, 'base', 'robo', 'tct'), e = await ler(env, dono);
-  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null, limites_robo: LIM_ROBO,
+  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null, limites_robo: LIM_ROBO, leituras: b && !b.velha ? b.mercados.filter(m => m.analise.tendencia && !m.velho).map(m => ({ par: m.par, base: m.base, nome: m.nome, forca: m.analise.tendencia.forca })) : [],
     dia: Object.fromEntries(['cripto', 'etf'].filter(k => b?.trading?.['dia_' + k] && !b.velha).map(k => [k, { ...b.trading['dia_' + k], lista: b.trading['dia_' + k].lista.map(x => {
       const m = b.mercados.find(m => m.par === x.par), risco = e.lim.capital_inicial * RISCO_DIA;
       return { ...x, base: sigla(x.par), nome: m?.nome, classe: m?.classe || 'cripto', mexc: m?.mexc, risco, montante: Math.min(risco / (x.movimento + x.custo), e.lim.max_por_operacao) };
@@ -350,8 +358,8 @@ async function treinar(env, conta, d, vivos, porque = 'Treino') {
   const { base: b } = await analise(env, 'base'), { lim, c } = await ler(env, conta), m = b?.mercados.find(x => x.par === par), l = livros(b, [par], vivos).p[par];
   if (!m || !l || b.velha) mau('Sem preço atual para este ativo. Tenta daqui a pouco.');
   if (d.acao === 'vender') {
-    const p = c.abertas[par] || mau('Não tens este ativo no treino.');
-    return registar(env, conta, { tipo: 'venda', par, quantidade: p.quantidade, preco: l.bid, comissao_eur: comissao(lim, par, p.quantidade * l.bid), justificacao: porque });
+    const p = c.abertas[par] || mau('Não tens este ativo no treino.'), qtd = Math.min(p.quantidade, d.quantidade ?? Infinity);  // sem quantidade vende tudo
+    return registar(env, conta, { tipo: 'venda', par, quantidade: qtd, preco: l.bid, comissao_eur: comissao(lim, par, qtd * l.bid), justificacao: porque });
   }
   const montante = numero(d.montante, 'o montante'), taxa = comissao(lim, par, montante), livre = lim.capital_inicial + c.realizado - c.investido;
   if (!(montante >= 1)) mau('O mínimo é 1 €.');
@@ -366,9 +374,23 @@ export async function robo(env, vivos, agora = Date.now()) {
   if (!b || b.velha) return feitas;
   const fresco = m => eCripto(m.par) ? naMexc(m, vivos)?.bid > 0 && naMexc(m, vivos).ask > 0 : m.dia === hora.slice(0, 10) && hora.slice(11, 16) >= '08:15' && hora.slice(11, 16) < '16:30' && agora - Date.parse(m.visto_em) < 36e5;
   for (const r of ROBOS) {
-    const ms = b.mercados.filter(m => (r.mensal ? m.analise.mensal : r.classes.includes(m.classe || 'cripto')) && fresco(m));
+    const ms = b.mercados.filter(m => (r.mensal ? m.analise.mensal : r.leitura ? m.analise.tendencia && r.leitura.includes(m.par) : r.classes.includes(m.classe || 'cripto')) && fresco(m));
     const negociar = async (m, d, porque) => { await treinar(env, r.dono, { ...d, par: m.par }, vivos, porque); feitas.push(d.acao + ' ' + m.par); };
     let e = await ler(env, r.dono);
+    if (r.leitura) {  // cada moeda tem metade da banca; põe a parte que a leitura pede, uma vez por dia, e só se a diferença passar de 10 %
+      const valor = par => (e.c.abertas[par]?.quantidade || 0) * (livros(b, [par], vivos).p[par]?.bid || 0);
+      for (const m of ms) {
+        e = await ler(env, r.dono);
+        const { peso, dia, forca, prazos } = m.analise.tendencia, metade = (e.lim.capital_inicial + e.c.realizado - e.c.investido + soma(Object.keys(e.c.abertas).map(valor))) / r.leitura.length;
+        const tem = valor(m.par), falta = peso * metade - tem, livre = e.lim.capital_inicial + e.c.realizado - e.c.investido;
+        if (e.decs.some(d => d.par === m.par && d.data.slice(0, 10) > dia) || (peso > 0 || !tem) && Math.abs(falta) <= 0.1 * metade) continue;
+        const porque = `${forca} de ${prazos} prazos em subida.`;
+        if (falta > 0) { const montante = Math.floor(Math.min(falta, livre) * 100) / 100; if (montante >= e.lim.minimo_ordem) await negociar(m, { acao: 'comprar', montante, stop: false }, porque); }
+        else if (peso * metade < e.lim.minimo_ordem) await negociar(m, { acao: 'vender' }, porque);
+        else if (-falta >= e.lim.minimo_ordem) await negociar(m, { acao: 'vender', quantidade: e.c.abertas[m.par].quantidade * -falta / tem }, porque);
+      }
+      continue;
+    }
     if (r.mensal) {
       for (const m of ms) {
         const { dentro, dia } = m.analise.mensal, tem = !!e.c.abertas[m.par], livre = e.lim.capital_inicial + e.c.realizado - e.c.investido;
@@ -602,6 +624,7 @@ export async function handle(request, env) {
   const vivos = /^(hoje|plano|simular|trading|treino)$/.test(rota) ? await precosMexc().catch(() => ({})) : {};  // sem eles a app usa os da última análise e avisa
   try {
     if (request.method === 'GET') switch (rota) {
+      case 'leitura': return json(200, await leitura(env, String(url.searchParams.get('par') || '')));
       case 'trading': return json(200, await trading(env, dono, vivos));
       case 'hoje': return json(200, await hoje(env, dono, vivos));
       case 'plano': return json(200, await estadoPlano(env, dono, (await analise(env, 'base')).base, await ler(env, dono), vivos));

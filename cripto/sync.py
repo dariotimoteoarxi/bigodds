@@ -20,6 +20,7 @@ import criterios
 import mercado
 import noticias
 import tct
+import tendencia
 
 COMISSAO_PCT = 0.1  # no teste do passado; com DESLIZE dá 0,2 % por ordem, o custo real num par em euros da MEXC (metade da diferença de preços e até 0,05 %)
 
@@ -70,7 +71,9 @@ def recolher(fontes_anteriores, antes=None, tct_antes=None):
     ativos = {a['par']: a for a in crit['ativos']}
     for a in crit['ativos']:
         if 'regras' in a and (v := _velas(a['par'])):  # só as que passaram nos filtros de liquidez, idade e tipo
-            a['trading'] = bolsa.trading(v, len(v) - (2 if v[-1][0] >= agora.date().isoformat() else 1))
+            a['trading'] = bolsa.trading(v, len(v) - (2 if v[-1][0] >= hoje else 1))
+            if leitura := tendencia.ler([x for x in v if x[0] < hoje]):
+                a['tendencia'] = leitura
     return {
         'base': {'gerado': agora.isoformat(timespec='seconds'), 'bolsa_em': em, 'trading': testes,
                  'mercados': [{**m, 'analise': ativos[m['par']]} for m in lista] + da_bolsa, 'fontes': fontes + [crit['fonte']],

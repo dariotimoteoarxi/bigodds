@@ -91,6 +91,8 @@ Da Binance só se usa `data-api.binance.vision`, que não aceita ordens. Da MEXC
   Não prevê a direção: nenhuma das formas de escolher testadas a 17/12/2026 (subida de ontem, de 20 ou 60 dias, volume, viragem) ganhou de forma estável com custos.
 - **Nasdaq, um só gráfico** (`bolsa.mensal()`): no último fecho de cada mês, dentro se estiver acima da média de 200 dias, fora se não. O robô `#robo nasdaq` segue-a
   com 50 € a fingir, sem preço de saída, como no teste. Os números dos testes rejeitados no ecrã são de 17/12/2026 e não são recalculados.
+- **Leitura do gráfico** (`tendencia.py`): nove prazos, de 5 a 360 dias. Diz se há subida, a que preço entra e a que preço sai, uma vez por dia e só com dias fechados.
+  Vai em `base`, no campo `analise.tendencia` de cada cripto e do ETF do Nasdaq; a app mostra-a em Trading. O robô «Leitura do gráfico» segue-a em BTC e ETH, com 50 € a fingir.
 - **Robô TCT** (`tct.py`): o modelo TCT no Nasdaq (futuros NQ, velas de 5 minutos, a subir e a descer), com 50 € a fingir e 0,5 % por operação. Corre dentro da análise,
   só com velas fechadas, e guarda o estado em `cripto_analise`, chave `tct`. O que regista nunca é reescrito. Pode atrasar 30 minutos a mostrar, sem mudar o resultado.
 - **Testadas e rejeitadas a 17/12/2026**: modelo TCT (três toques e quebra de estrutura) em cripto e compra de moedas novas. Resumo no ecrã Trading.

@@ -172,7 +172,7 @@ env = mundo([N(), acao('PARADA', { dia: dd(1) }, { trading: sinal }), acao('OURO
 assert.deepEqual((await call('trading')).j.robos, []);  // antes da primeira ronda
 assert.deepEqual(await C.robo(env, PV, meio), ['comprar NVDA.EUR', 'comprar BTCEUR']);  // preço de ontem e classe reprovada não contam
 assert.deepEqual(await C.robo(env, PV, meio), []);
-vivos = { BTCEUR: [10, 10] }; let rb = (await call('trading')).j; assert.equal(rb.robos.length, 3); assert.equal(rb.nasdaq, null); assert.deepEqual(rb.dia, {}); assert.equal(rb.robos[0].posicoes[0].par, 'NVDA.EUR'); assert.ok(rb.robos[0].banca > 49.9 && rb.robos[0].banca < 50); assert.equal(rb.treino.posicoes.length, 0); assert.equal((await call('plano')).j.historico.length, 0);
+vivos = { BTCEUR: [10, 10] }; let rb = (await call('trading')).j; assert.equal(rb.robos.length, 4); assert.equal(rb.nasdaq, null); assert.deepEqual(rb.dia, {}); assert.equal(rb.robos[0].posicoes[0].par, 'NVDA.EUR'); assert.ok(rb.robos[0].banca > 49.9 && rb.robos[0].banca < 50); assert.equal(rb.treino.posicoes.length, 0); assert.equal((await call('plano')).j.historico.length, 0);
 muda([N({ trading: { ...sinal, sair: true } }), btcSinal]); assert.deepEqual(await C.robo(env, PV, meio), []);  // o fecho de ontem é anterior à compra: não conta
 assert.deepEqual(await C.robo(env, {}, meio), []); assert.deepEqual(await C.robo(env, { BTCEUR: { bid: 8.9, ask: 9 } }, Date.parse(dd(0) + 'T03:00:00Z')), ['vender BTCEUR']);  // preço de saída, também de noite
 assert.deepEqual(await C.robo(env, PV, meio), []);  // não volta a comprar com o mesmo sinal
@@ -195,6 +195,19 @@ assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limi
   const x = (await call('trading')).j, r = x.robos[2]; assert.equal(x.nasdaq.dentro, true); assert.ok(r.posicoes[0].custo > 49.9 && !r.posicoes[0].stop && !r.posicoes[0].sair);
   muda([Q(false, ontem)]); assert.deepEqual(await C.robo(env, {}, meio), []);  // o mesmo fecho de mês não conta duas vezes
   env.DB.s.prepare('update cripto_decisoes set data=? where dono=?').run(dd(3) + 'T10:00:00', dono); assert.deepEqual(await C.robo(env, {}, meio), ['vender SXRV.EUR']); }
+// Robô da leitura do gráfico: metade da banca por moeda, põe a parte que a leitura pede, uma vez por dia, e vende por partes
+{ const L = (base, peso, x = {}) => moeda(base, { analise: { ...analise, tendencia: { dia: dd(1), fecho: 10, forca: peso ? 3 : 0, prazos: 9, peso, entrar: 11, sair: peso ? 9 : null, sair_tudo: peso ? 8 : null, mudou: 0, sinais: [], ...x } } });
+  const V = { BTCEUR: { bid: 10, ask: 10 }, ETHEUR: { bid: 10, ask: 10 } }, dono = '#robo tendencia', tem = async () => Object.fromEntries((await call('trading')).j.robos.find(r => r.nome === 'Leitura do gráfico').posicoes.map(p => [p.par, p.custo]));
+  const ontem = () => env.DB.s.prepare("update cripto_decisoes set data=?||substr(data,11) where dono=? and data>=?").run(dd(1), dono, dd(0));
+  env = falsa({ ...DADOS, base: { ...BASE, mercados: [L('BTC', 0.4), L('ETH', 0)] }, 'fechos:BTCEUR': [[dd(2), 9], [dd(1), 10], [dd(0), 12]] }); vivos = { BTCEUR: [10, 10], ETHEUR: [10, 10] };
+  const x = (await call('leitura?par=BTCEUR')).j; assert.equal(x.forca, 3); assert.deepEqual(x.serie, [[dd(2), 9], [dd(1), 10]]);  // o dia por fechar não entra
+  assert.equal((await call('leitura?par=XRPEUR')).s, 503); assert.equal((await call('leitura?par=%27')).s, 400); assert.equal((await call('trading')).j.leituras.length, 2);
+  assert.deepEqual(await C.robo(env, {}, meio), []);  // sem preço ao vivo não negoceia
+  assert.deepEqual(await C.robo(env, V, meio), ['comprar BTCEUR']); perto((await tem()).BTCEUR, 10, 0.02); assert.deepEqual(await C.robo(env, V, meio), []);
+  ontem(); muda([L('BTC', 0.45), L('ETH', 0)]); assert.deepEqual(await C.robo(env, V, meio), []);  // diferença pequena: não gasta comissões
+  muda([L('BTC', 0.1), L('ETH', 0.5)]); assert.deepEqual(await C.robo(env, V, meio), ['vender BTCEUR', 'comprar ETHEUR']); perto((await tem()).BTCEUR, 2.5, 0.05);
+  muda([L('BTC', 0), L('ETH', 0.5)]); assert.deepEqual(await C.robo(env, V, meio), []);  // uma decisão por dia
+  ontem(); assert.deepEqual(await C.robo(env, V, meio), ['vender BTCEUR']); assert.deepEqual(Object.keys(await tem()), ['ETHEUR']); }
 // Robô TCT: só se mostra o que a análise registou, e avisa quando fecha
 { const op = { lado: -1, abriu: meio - 72e5, entrada: 25000, saida: 25050, alvo: 24900, risco: 0.25, fechou: meio - 36e5, preco: 25050, resultado: -0.275 };
   env = falsa({ ...DADOS, robo: { desde: dd(1), visto: agora }, tct: { desde: meio - 864e5, visto: meio, banca: 49.725, inicial: 50, vendas: 1, ganhas: 0, ops: [op], aberta: { ...op, lado: 1, saida: 24950, alvo: 25100 }, preco: 25010 } });

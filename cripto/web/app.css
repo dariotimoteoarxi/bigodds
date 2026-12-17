@@ -165,3 +165,8 @@ details.ativo[open] { padding-bottom: 16px; }
 #entrar input { width: 100%; margin-top: 6px; }
 .canal { display: block; overflow-wrap: anywhere; user-select: all; }
 #progresso button { margin-top: 12px; }
+.plano { position: relative; } .marca { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; border: 2px solid var(--cartao); box-sizing: content-box; pointer-events: none; }
+.marca.entrou { background: var(--ganho); } .marca.saiu { background: var(--perda); border-radius: 1px; }
+.grafico polyline.entra { stroke: var(--ganho); stroke-dasharray: 6 4; } .grafico polyline.sai { stroke: var(--perda); stroke-dasharray: 2 4; }
+.legenda { flex-wrap: wrap; } .legenda i.entra { border-top: 2px dashed var(--ganho); } .legenda i.sai { border-top: 2px dotted var(--perda); }
+.legenda i.marca { position: static; width: 9px; height: 9px; margin: 0 6px 0 0; border: 0; } #ler-corpo .veredicto { margin-top: 12px; }

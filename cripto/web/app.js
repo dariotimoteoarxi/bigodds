@@ -71,17 +71,17 @@ document.addEventListener('click', e => {
 });
 
 // Gráfico de linhas simples com leitura ao passar o dedo ou o rato.
-function grafico(el, series, rotulos, fmt) {
+function grafico(el, series, rotulos, fmt, marcas = []) {
   const L = 600, A = 150, todos = series.flatMap(s => s.valores);
   let min = Math.min(...todos), max = Math.max(...todos);
   const folga = (max - min || Math.abs(max) * 0.1 || 1) * 0.12; min -= folga; max += folga;
   const n = rotulos.length, x = i => n > 1 ? i / (n - 1) * L : L / 2, y = v => A - (v - min) / (max - min) * A;
   el.className = 'grafico'; el.tabIndex = 0; el.setAttribute('role', 'img');
   el.setAttribute('aria-label', series.map(s => `${s.nome}: de ${fmt(s.valores[0])} a ${fmt(s.valores.at(-1))}`).join('; '));
-  el.innerHTML = `${series.length > 1 ? `<div class="legenda">${series.map(s => `<span><i class="${s.classe}"></i>${esc(s.nome)}</span>`).join('')}</div>` : ''}
-    <svg viewBox="0 0 ${L} ${A}" preserveAspectRatio="none" aria-hidden="true">
+  el.innerHTML = `${series.length > 1 ? `<div class="legenda">${series.map(s => `<span><i class="${s.classe}"></i>${esc(s.nome)}</span>`).join('')}${marcas.length ? '<span><i class="marca entrou"></i>Entrou</span><span><i class="marca saiu"></i>Saiu</span>' : ''}</div>` : ''}
+    <div class="plano"><svg viewBox="0 0 ${L} ${A}" preserveAspectRatio="none" aria-hidden="true">
       ${series.map(s => `<polyline class="${s.classe}" points="${s.valores.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>`).join('')}
-      <line class="mira" y1="0" y2="${A}" hidden></line></svg>
+      <line class="mira" y1="0" y2="${A}" hidden></line></svg>${marcas.map(m => `<i class="marca ${m.classe}" style="left:${x(m.i) / L * 100}%;top:${y(m.v) / A * 100}%"></i>`).join('')}</div>
     <div class="eixo"><span>${esc(rotulos[0])}</span><span class="leitura"></span><span>${esc(rotulos.at(-1))}</span></div>`;
   const mira = el.querySelector('.mira'), leitura = el.querySelector('.leitura'), svg = el.querySelector('svg');
   let atual = n - 1;
@@ -275,6 +275,24 @@ function renderSim(s) {
     <button class="secundario usar">Registar com base nesta simulação</button></div>`;
 }
 
+// Leitura do gráfico: tendência, preço de entrada e preço de saída. Uma decisão por dia, no fecho.
+const mostrarLeitura = () => carregar('#ler-corpo', async el => {
+  const par = $('#ler-par').value, x = await api('/api/leitura?par=' + encodeURIComponent(par)); if ($('#ler-par').value !== par) return;
+  const n = x.serie.length, nivel = v => x.serie.map(() => v), onde = new Map(x.serie.map((s, i) => [s[0], i]));
+  const titulo = !x.forca ? 'Ficar de fora' : x.mudou > 0 && x.forca === x.mudou ? 'Entrar' : x.mudou > 0 ? 'Reforçar' : x.mudou < 0 ? 'Reduzir' : 'Manter';
+  const forca = !x.forca ? 'Não há tendência de subida.' : x.forca <= 3 ? 'A subida está a começar ou é fraca.' : x.forca <= 6 ? 'Há uma tendência de subida média.' : 'Há uma tendência de subida forte.';
+  el.innerHTML = `<div class="veredicto espaco">${x.mudou < 0 && !x.forca ? 'Sair' : titulo}</div><p>${forca} ${x.forca} de ${x.prazos} prazos estão em subida, no fecho de ${dia(x.dia)} (${preco(x.fecho)}).</p>
+    <div id="ler-graf"></div>
+    <dl class="num">${x.entrar ? `<dt>${x.forca ? 'Reforça' : 'Entra'} se fechar acima de</dt><dd>${preco(x.entrar)} (${pct(x.entrar / x.fecho - 1)})</dd>` : ''}${x.sair ? `<dt>Começa a sair se fechar abaixo de</dt><dd>${preco(x.sair)} (${pct(x.sair / x.fecho - 1)})</dd><dt>Sai de tudo abaixo de</dt><dd>${preco(x.sair_tudo)} (${pct(x.sair_tudo / x.fecho - 1)})</dd>` : ''}
+      <dt>Parte do dinheiro que a regra põe</dt><dd>${pct(x.peso, 0).replace('+', '')}</dd></dl>
+    ${x.sinais.length ? `<details><summary>Últimas entradas e saídas</summary><dl class="num">${x.sinais.toReversed().map(s => `<dt>${dia(s.dia)}</dt><dd>${s.para ? 'Entrou' : 'Saiu'}${onde.has(s.dia) ? ' a ' + preco(x.serie[onde.get(s.dia)][1]) : ''}</dd>`).join('')}</dl></details>` : ''}
+    <details><summary>Como lê o gráfico e o que provou</summary><p>Olha para 9 prazos, de 5 a 360 dias. Cada prazo entra quando o preço fecha acima do máximo desses dias. Sai quando fecha abaixo do meio entre o máximo e o mínimo. Esse preço de saída só sobe, nunca desce.</p>
+      <p>Testada a 17/12/2026 em 10 criptomoedas, com custos: ganhou nas 10, desde 2018 ou desde que cada uma existe. São moedas que sobreviveram, o que ajuda o resultado. Em Bitcoin e Ethereum, a meias, deu +13,8 % por ano, com uma pior queda de 17 %. Guardar deu +26,8 %, com uma queda de 76 %. Em 2026 está a perder cerca de 2 %.</p>
+      <p>Falha quando o preço anda aos altos e baixos: entra e sai várias vezes com pequenas perdas. É uma regra, não um conselho para ti.</p></details>`;
+  if (n > 1) grafico($('#ler-graf'), [{nome: 'Preço', classe: 'l1', valores: x.serie.map(s => s[1])}, ...(x.entrar ? [{nome: x.forca ? 'Reforça' : 'Entra', classe: 'entra', valores: nivel(x.entrar)}] : []), ...(x.sair ? [{nome: 'Começa a sair', classe: 'sai', valores: nivel(x.sair)}] : [])],
+    x.serie.map(s => dia(s[0])), preco, x.sinais.filter(s => onde.has(s.dia)).map(s => ({i: onde.get(s.dia), v: x.serie[onde.get(s.dia)][1], classe: s.para ? 'entrou' : 'saiu'})));
+});
+
 // Trading: sinais de curto prazo e conta de treino, com dinheiro a fingir.
 const carregarTrading = () => carregar('#trading-corpo', async el => {
   const d = await api('/api/trading'), Q = d.nasdaq, C = d.robos.find(r => r.nome === 'Cripto'), dias = d.ronda ? Math.floor((Date.now() - Date.parse(d.ronda.desde)) / 864e5) : 0,
@@ -292,6 +310,8 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
         <dt>Quanto pôr, no máximo</dt><dd>${s.montante ? eur(s.montante) : '0 €'}</dd><dt>Ganho médio no passado</dt><dd>${eur(s.media_eur)} em ${eur(s.valor)}</dd><dt>Comissões, ida e volta</dt><dd>${eur(s.custo_ida_volta)}</dd></dl>
       ${s.compensa ? '' : '<p class="aviso">Não compensa com a tua comissão: ela come o ganho médio. Só para treino.</p>'}
       <button class="primario" data-treinar="${esc(s.par)}">Comprar a fingir</button> <button class="secundario" data-simular="${esc(s.par)}" data-classe="${s.classe}">Analisar e simular</button></article>`).join('')}
+    ${d.leituras.length ? `<h2>Leitura do gráfico</h2>
+    <article class="cartao"><label>Gráfico <select id="ler-par">${d.leituras.map(x => `<option value="${esc(x.par)}">${esc(x.nome || NOMES[x.base] || x.base)}</option>`).join('')}</select></label><div id="ler-corpo" aria-live="polite"></div></article>` : ''}
     <article class="cartao espaco"><h3>Os teus 50 €, por etapas</h3>
       <ol><li><strong>A fingir (${passou ? 'feita' : 'estás aqui'}).</strong> Dinheiro real: 0 €. O robô da cripto tem de chegar a 90 dias, 30 vendas e resultado positivo. ${C ? `Vai em ${dias} dias, ${C.desempenho.vendas} vendas e ${eur(C.banca - C.inicial)}.` : 'Ainda não começou.'} Entretanto, pratica tu na conta de treino.</li>
         <li><strong>Pouco dinheiro.</strong> No máximo 10 € reais ao todo, com a venda automática marcada na própria ordem. Também até 30 vendas.</li>
@@ -323,6 +343,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
     ${d.ronda ? `<p class="muted">A trabalhar desde ${dia(d.ronda.desde)}. Última verificação: ${new Date(d.ronda.visto).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}.${Date.now() - Date.parse(d.ronda.visto) > 2 * 36e5 ? ' <span class="aviso">Está parado há mais de 2 horas.</span>' : ''}</p>` : '<p class="muted">A primeira ronda ainda não correu.</p>'}
     <div class="grelha3">${d.robos.map(r => { const g = r.banca - r.inicial; return `<article class="cartao"><h3>${esc(r.nome)}</h3>
       <div class="veredicto num">${eur(r.banca)}</div><p class="${cls(g)}">${g >= 0.005 ? `Ganho de ${eur(g)}` : g <= -0.005 ? `Perda de ${eur(-g)}` : 'Sem alteração'}${r.desempenho.vendas ? ` e ${r.desempenho.vendas} vendas feitas` : ', ainda sem vendas'}</p>
+      ${r.nome === 'Leitura do gráfico' ? '<p class="muted">Segue a leitura em Bitcoin e Ethereum, metade da banca para cada. Põe mais quando há mais prazos em subida e menos quando o preço oscila muito.</p>' : ''}
       ${r.nome === 'Nasdaq' ? '<p class="muted">Põe o dinheiro todo de uma vez, como no teste: arrisca muito mais do que os outros dois.</p>' : ''}
       ${r.experiencia ? '<p class="muted">É uma experiência: na cripto a estratégia reprovou no teste do passado.</p>' : ''}
       ${r.tct ? `<p class="muted">Experiência: a minha leitura da TCT, em gráficos de 5 minutos. Aposta na subida ou na descida e fecha tudo no fim do dia. Arrisca 0,5 % de cada vez. Com 50 € reais não se conseguia fazer isto em futuros: numa só operação, o contrato mais pequeno arrisca em geral mais do que os 50 € todos.</p>
@@ -378,6 +399,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
     catch (e) { msg(`<span class="perda">${esc(e.message)}</span>`); if (bt) bt.disabled = false; $('#msg-treino').scrollIntoView({block: 'center'}); }
   };
   $('#form-treino').onsubmit = e => { e.preventDefault(); agir({acao: 'comprar', par: e.target.par.value, montante: lerNum(e.target.montante.value)}, e.target.querySelector('button')); };
+  if ($('#ler-par')) { $('#ler-par').onchange = mostrarLeitura; mostrarLeitura(); }
   el.querySelectorAll('[data-treinar]').forEach(b => b.onclick = () => { const f = $('#form-treino'); f.par.value = b.dataset.treinar; if (b.dataset.montante) f.montante.value = b.dataset.montante.replace('.', ','); f.scrollIntoView({block: 'center'}); });
   el.querySelectorAll('[data-vender]').forEach(b => b.onclick = () => agir({acao: 'vender', par: b.dataset.vender}, b));
   el.querySelectorAll('[data-simular]').forEach(b => b.onclick = () => { parPedido = b.dataset.simular; montantePedido = ''; $('#filtro-classe').value = b.dataset.classe; mostrar('oportunidades'); });

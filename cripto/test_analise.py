@@ -11,6 +11,7 @@ import criterios
 import externo
 import mercado
 import tct
+import tendencia
 import noticias
 import sync
 
@@ -128,6 +129,30 @@ class Mexc(unittest.TestCase):
         with mock.patch.object(externo, 'obter_json', side_effect=OSError):
             lista, falhas = mercado.na_mexc(self.LISTA, [{'par': 'AAAEUR', 'mexc': 'AAAEUR'}])
         self.assertEqual(([m['par'] for m in lista], lista[0]['preco'], falhas), (['AAAEUR'], 9.0, ['MEXC: OSError']))
+
+
+class Tendencia(unittest.TestCase):
+    dias = lambda self, xs: [((dt.date(2024, 1, 1) + dt.timedelta(i)).isoformat(), x) for i, x in enumerate(xs)]
+
+    def test_sobe_entra_e_vira_sai(self):
+        self.assertIsNone(tendencia.ler(self.dias([100.0] * 300)))  # histórico curto
+        plano = [100 + i % 2 for i in range(450)]
+        fora = tendencia.ler(self.dias(plano))
+        self.assertEqual((fora['forca'], fora['peso'], fora['sair']), (0, 0, None))
+        self.assertEqual(fora['entrar'], 101)
+        sobe = plano + [102 + i for i in range(30)]
+        dentro = tendencia.ler(self.dias(sobe))
+        self.assertEqual(dentro['forca'], 9)
+        self.assertIsNone(dentro['entrar'])
+        self.assertTrue(dentro['sair_tudo'] <= dentro['sair'] < dentro['fecho'])
+        self.assertEqual(dentro['sinais'], [{'dia': self.dias(sobe)[450][0], 'de': 0, 'para': 9}])
+        # os preços mostrados são mesmo os que mudam a decisão no fecho seguinte
+        ler = lambda x: tendencia.ler(self.dias(sobe + [x]))['forca']
+        self.assertEqual(ler(dentro['sair'] + 0.01), 9)
+        self.assertLess(ler(dentro['sair'] - 0.01), 9)
+        self.assertGreater(ler(dentro['sair_tudo'] + 0.01), 0)
+        self.assertEqual(ler(dentro['sair_tudo'] - 0.01), 0)
+        self.assertGreater(tendencia.ler(self.dias(plano + [fora['entrar'] + 0.01]))['forca'], 0)
 
 
 class Tct(unittest.TestCase):

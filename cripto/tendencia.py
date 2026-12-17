@@ -1,0 +1,41 @@
+"""Leitura do gráfico diário: há tendência de subida, a que preço entrar e a que preço sair.
+
+Nove prazos ao mesmo tempo (5 a 360 dias). Cada um entra quando o fecho passa o máximo dos seus dias anteriores e sai quando o fecho cai abaixo
+do meio do intervalo entre o máximo e o mínimo, um preço de saída que só sobe. Quantos mais prazos dentro, mais se põe; quanto mais o preço oscila, menos.
+Só compras, sem alavancagem. Adaptado de Zarattini, Pagani e Barbon, «Catching Crypto Trends» (2025); prazos escolhidos antes de testar.
+Teste a 17/12/2026, 0,2 % por ordem, desde 2018 ou desde que a moeda existe: ganhou nas 10 moedas (BTC, ETH, BNB, XRP, ADA, LTC, LINK, TRX, DOGE, SOL),
+em 8 nas duas metades. BTC e ETH a meias: +13,8 % por ano, pior queda 17 %; guardar: +26,8 % e 76 %. Em 2026 perdeu cerca de 2 %.
+"""
+import math
+import statistics as st
+
+PRAZOS = (5, 10, 20, 30, 60, 90, 150, 250, 360)
+OSCILACAO_ALVO, DIAS_OSCILACAO = 0.25, 90
+
+
+def ler(v):
+    """v: [(dia, fecho)], só dias fechados. Devolve None se o histórico for curto."""
+    xs = [f for _, f in v]
+    if len(xs) < max(PRAZOS) + 40:
+        return None
+    saida, forcas = {}, []  # saida: {prazo: preço de saída} dos que estão dentro
+    for i in range(max(PRAZOS), len(xs)):
+        for p in PRAZOS:
+            alto, baixo = max(xs[i - p:i]), min(xs[i - p:i])
+            if p in saida:
+                saida[p] = max(saida[p], (alto + baixo) / 2)
+                if xs[i] < saida[p]:
+                    del saida[p]
+            elif xs[i] > alto:
+                saida[p] = (alto + baixo) / 2
+        forcas.append(len(saida))
+    meio = lambda p: (max(xs[-p:]) + min(xs[-p:])) / 2
+    sair = [max(s, meio(p)) for p, s in saida.items()]             # os níveis que contam no próximo fecho
+    entrar = [max(xs[-p:]) for p in PRAZOS if p not in saida]
+    r = [math.log(b / a) for a, b in zip(xs[-DIAS_OSCILACAO - 1:], xs[-DIAS_OSCILACAO:])]
+    oscila = st.stdev(r) * math.sqrt(365)
+    dias = [d for d, _ in v][max(PRAZOS):]
+    return {'dia': v[-1][0], 'fecho': xs[-1], 'forca': forcas[-1], 'prazos': len(PRAZOS), 'peso': forcas[-1] / len(PRAZOS) * min(1, OSCILACAO_ALVO / max(oscila, 1e-9)),
+            'oscila': oscila, 'entrar': min(entrar) if entrar else None, 'sair': max(sair) if sair else None, 'sair_tudo': min(sair) if sair else None,
+            'mudou': forcas[-1] - forcas[-2],
+            'sinais': [{'dia': d, 'de': a, 'para': b} for d, a, b in zip(dias[1:], forcas, forcas[1:]) if a != b and (a == 0 or b == 0)][-12:]}
