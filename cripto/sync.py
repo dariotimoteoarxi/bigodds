@@ -105,3 +105,6 @@ if __name__ == '__main__':
     b = tudo['base']
     print(f"cripto: {len(b['mercados'])} ativos ({sum(m['classe'] != 'cripto' for m in b['mercados'])} da bolsa, sinais {sum(m['analise'].get('trading', {}).get('sinal', False) for m in b['mercados'])}), {sum(m['analise']['estado'] == 'cumpre' for m in b['mercados'])} passam nas regras, "
           f"{len(tudo['noticias']['itens'])} notícias, sem resposta: {tudo['noticias']['falhas'] + b['contexto']['falhas']}")
+    if e := tudo.get('tct'):
+        hora = lambda ms: dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).strftime('%d/%m %H:%M')
+        print(f"robô TCT (dinheiro a fingir): {e['vendas']} fechadas, {'uma' if e['aberta'] else 'nenhuma'} aberta, desde {hora(e['desde'])}, velas até {hora(e['visto'])} UTC")
