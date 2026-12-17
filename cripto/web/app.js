@@ -319,6 +319,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
     ${d.ronda ? `<p class="muted">A trabalhar desde ${dia(d.ronda.desde)}. Última verificação: ${new Date(d.ronda.visto).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}.${Date.now() - Date.parse(d.ronda.visto) > 2 * 36e5 ? ' <span class="aviso">Está parado há mais de 2 horas.</span>' : ''}</p>` : '<p class="muted">A primeira ronda ainda não correu.</p>'}
     <div class="grelha3">${d.robos.map(r => { const g = r.banca - r.inicial; return `<article class="cartao"><h3>${esc(r.nome)}</h3>
       <div class="veredicto num">${eur(r.banca)}</div><p class="${cls(g)}">${g >= 0.005 ? `Ganho de ${eur(g)}` : g <= -0.005 ? `Perda de ${eur(-g)}` : 'Sem alteração'}${r.desempenho.vendas ? ` e ${r.desempenho.vendas} vendas feitas` : ', ainda sem vendas'}</p>
+      ${r.nome === 'Nasdaq' ? '<p class="muted">Põe o dinheiro todo de uma vez, como no teste: arrisca muito mais do que os outros dois.</p>' : ''}
       ${r.experiencia ? '<p class="muted">É uma experiência: na cripto a estratégia reprovou no teste do passado.</p>' : ''}
       ${r.posicoes.length ? `<dl class="num">${r.posicoes.map(x => `<dt>${nome(x.base, x.nome)}</dt><dd class="${cls(x.resultado_eur)}">${eur(x.valor_liquido ?? x.custo)} (${eur(x.resultado_eur)})</dd>`).join('')}</dl>` : `<p>Não tem nada comprado. ${r.nome === 'Nasdaq' && Q?.dentro ? 'Compra quando a bolsa abrir.' : 'Está à espera de um sinal.'}</p>`}
       ${r.fechadas.length ? `<details><summary>Últimas vendas</summary><dl class="num">${r.fechadas.map(v => `<dt>${nome(v.base, v.nome)}, ${dia(v.data)}</dt><dd class="${cls(v.resultado)}">${eur(v.resultado)}</dd>`).join('')}</dl></details>` : ''}</article>`; }).join('')}</div>
@@ -326,7 +327,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
       <h3 class="espaco">Regras</h3>
       <ul><li><strong>Compra</strong> quando o dia fecha acima do preço mais alto dos 20 dias anteriores e também acima do preço médio de 200 dias.</li>
         <li><strong>Vende</strong> quando o dia fecha abaixo do preço mais baixo dos 10 dias anteriores, ou logo que o preço desce até ao preço de saída, calculado com as piores semanas desse ativo.</li>
-        <li><strong>Quanto põe:</strong> escolhe o valor sozinho, pelo risco e pelo histórico. Quanto mais o ativo costuma cair, menos põe. No máximo ${eur(R.max_por_operacao)} por compra e ${eur(R.exposicao_max)} ao todo, de forma a não perder mais de cerca de ${eur(R.perda_max_por_operacao)} em cada uma.</li>
+        <li><strong>Quanto põe:</strong> escolhe o valor sozinho, pelo risco e pelo histórico. Quanto mais o ativo costuma cair, menos põe. No máximo ${eur(R.max_por_operacao)} por compra e ${eur(R.exposicao_max)} ao todo, de forma a não perder mais de cerca de ${eur(R.perda_max_por_operacao)} em cada uma (${num(100 * R.perda_max_por_operacao / R.capital_inicial, 1)} % da banca).</li>
         <li><strong>Pára</strong> de comprar se perder ${eur(R.perda_max_mensal)} num mês ou se fizer ${num(R.max_operacoes_semana, 0)} operações em 7 dias.</li>
         <li>Verifica os preços de 5 em 5 minutos de dia e de 30 em 30 de noite. Só compra moedas com bastante negociação e mais de 200 dias. Não compra memecoins.</li></ul>
       <h3>Em que se baseia</h3>

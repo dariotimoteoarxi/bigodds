@@ -28,10 +28,12 @@ export const MODOS = {
 };
 const TREINO = ' #treino';  // a conta de treino é outro dono: nunca se mistura com o plano real
 // Robôs: compram e vendem sozinhos, só com dinheiro a fingir, na mesma tabela e com donos próprios. Na cripto pagam os preços reais de compra
-// e de venda da MEXC e 0,05 %; na bolsa 0,02 € por ordem, 0,2 % de 10 €, como no teste do histórico. O da cripto é uma experiência: ali a estratégia reprovou no teste.
+// e de venda da MEXC e 0,05 %; na bolsa meio cêntimo por ordem, cerca de 0,2 % das compras de 2 a 3 € que fazem, como no teste do histórico. O da cripto é uma experiência: ali a estratégia reprovou no teste.
 const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes', 'etf'], so_aprovadas: true }, { dono: '#robo cripto', nome: 'Cripto', classes: ['cripto'], so_aprovadas: false },
   { dono: '#robo nasdaq', nome: 'Nasdaq', mensal: true }];  // um só gráfico, uma decisão por mês, com o dinheiro todo (ver mensal em bolsa.py)
-const LIM_ROBO = { ...LIMITES, max_operacoes_semana: 10, comissao_bolsa_eur: 0.02 };
+// Arriscam 0,5 % da banca por operação (pedido a 17/12/2026). As compras ficam perto de 1 €, o mínimo da MEXC: com dinheiro real, uma posição
+// que caísse abaixo disso podia não se conseguir vender.
+const LIM_ROBO = { ...LIMITES, perda_max_por_operacao: LIMITES.capital_inicial * 0.005, minimo_ordem: 1, max_operacoes_semana: 10, comissao_bolsa_eur: 0.005 };
 const TROCA = 0.0008;  // comissão da MEXC no par EUR/USDT (ver mercado.py)
 const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
 const RISCO_DIA = 0.01;  // da banca, se o dia correr contra ti o movimento típico
@@ -121,7 +123,7 @@ export function montantePorRisco(lim, c, queda, par, ...tetos) {
   const aceite = perdaAceite(lim, c);
   const m = Math.min(eCripto(par) ? aceite / (queda + 2 * lim.comissao_pct / 100) : Math.max(0, aceite - 2 * lim.comissao_bolsa_eur) / Math.max(queda, 0.001), lim.max_por_operacao, lim.exposicao_max - c.investido,
                      lim.capital_inicial + c.realizado - c.investido, ...tetos);
-  return m >= MINIMO_ORDEM ? Math.floor(m * 100) / 100 : 0;
+  return m >= (lim.minimo_ordem || MINIMO_ORDEM) ? Math.floor(m * 100) / 100 : 0;
 }
 export function arredondarAbaixo(x, passo) {
   const casas = (String(passo).replace(/0+$/, '').split('.')[1] || '').length;

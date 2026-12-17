@@ -179,7 +179,7 @@ assert.deepEqual(await C.robo(env, PV, meio), []);  // não volta a comprar com 
 muda([acao('NVDA', { ...fresca2, preco: 85 }, { trading: { ...sinal, sinal: false } }), btcSinal]); assert.deepEqual(await C.robo(env, PV, Date.parse(dd(0) + 'T20:00:00Z')), []);  // bolsa fechada
 assert.deepEqual(await C.robo(env, PV, meio), ['vender NVDA.EUR']);
 const feitos = await C.feitosRobo(env); assert.equal(feitos.length, 4); assert.ok(feitos.every(x => x.texto.startsWith('A fingir'))); assert.match(feitos.map(x => x.texto).join(), /vendeu BTC: perda de/);
-muda(Array.from({ length: 9 }, (_, i) => acao('A' + i, fresca2, { trading: sinal }))); await C.robo(env, PV, meio); rb = (await call('trading')).j.robos[0]; const posto = rb.posicoes.reduce((a, x) => a + x.custo, 0); assert.ok(posto > 20 && posto <= 30, String(posto));  // respeita o máximo investido
+muda(Array.from({ length: 9 }, (_, i) => acao('A' + i, fresca2, { trading: sinal }))); await C.robo(env, PV, meio); rb = (await call('trading')).j.robos[0]; const posto = rb.posicoes.reduce((a, x) => a + x.custo, 0); assert.ok(posto > 10 && posto <= 30, String(posto)); for (const x of rb.posicoes) assert.ok(x.custo >= 1 && x.custo - x.quantidade * x.stop <= 0.25, JSON.stringify(x));  // respeita o máximo investido
 env.DB.s.prepare("update cripto_analise set valor=? where chave='base'").run(JSON.stringify({ ...BASE, gerado: '2026-01-01T00:00:00Z' })); assert.deepEqual(await C.robo(env, PV, meio), []);
 
 // Moeda que na MEXC só se compra com USDT: o preço em euros já paga a troca nos dois sentidos, e o guia explica-a

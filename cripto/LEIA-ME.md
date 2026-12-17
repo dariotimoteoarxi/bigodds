@@ -91,7 +91,7 @@ Da Binance só se usa `data-api.binance.vision`, que não aceita ordens. Da MEXC
   Não prevê a direção: nenhuma das formas de escolher testadas a 17/12/2026 (subida de ontem, de 20 ou 60 dias, volume, viragem) ganhou de forma estável com custos.
 - **Nasdaq, um só gráfico** (`bolsa.mensal()`): no último fecho de cada mês, dentro se estiver acima da média de 200 dias, fora se não. O robô `#robo nasdaq` segue-a
   com 50 € a fingir, sem preço de saída, como no teste. Os números dos testes rejeitados no ecrã são de 17/12/2026 e não são recalculados.
-- **Robôs** (`robo()` em `core.js`, chamado por `avisar.mjs` em cada ronda): compram e vendem sozinhos com 50 € a fingir cada um, um em ações
+- **Robôs** (`robo()` em `core.js`, chamado por `avisar.mjs` em cada ronda): compram e vendem sozinhos com 50 € a fingir cada um, a arriscar 0,5 % (0,25 €) por operação, um em ações
   e fundos, outro em cripto (experiência, porque ali a estratégia reprovou). Pagam os preços reais de compra e venda da MEXC. Não há ligação a nenhuma plataforma.
   É a fase de «ambiente simulado» do modo automático, que continua por implementar e desativado. Critério mínimo, fixado a 17/12/2026, antes
   de se discutir dinheiro real: 3 meses, 30 vendas e resultado positivo.
