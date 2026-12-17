@@ -195,7 +195,7 @@ assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limi
   const x = (await call('trading')).j, r = x.robos[2]; assert.equal(x.nasdaq.dentro, true); assert.ok(r.posicoes[0].custo > 49.9 && !r.posicoes[0].stop && !r.posicoes[0].sair);
   muda([Q(false, ontem)]); assert.deepEqual(await C.robo(env, {}, meio), []);  // o mesmo fecho de mês não conta duas vezes
   env.DB.s.prepare('update cripto_decisoes set data=? where dono=?').run(dd(3) + 'T10:00:00', dono); assert.deepEqual(await C.robo(env, {}, meio), ['vender SXRV.EUR']); }
-// Robô da leitura do gráfico: metade da banca por moeda, põe a parte que a leitura pede, uma vez por dia, e vende por partes
+// Robô da leitura do gráfico: um quarto da banca por ativo, põe a parte que a leitura pede, uma vez por dia, e vende por partes
 { const L = (base, peso, x = {}) => moeda(base, { analise: { ...analise, tendencia: { dia: dd(1), fecho: 10, forca: peso ? 3 : 0, prazos: 9, peso, entrar: 11, sair: peso ? 9 : null, sair_tudo: peso ? 8 : null, mudou: 0, sinais: [], ...x } } });
   const V = { BTCEUR: { bid: 10, ask: 10 }, ETHEUR: { bid: 10, ask: 10 } }, dono = '#robo tendencia', tem = async () => Object.fromEntries((await call('trading')).j.robos.find(r => r.nome === 'Leitura do gráfico').posicoes.map(p => [p.par, p.custo]));
   const ontem = () => env.DB.s.prepare("update cripto_decisoes set data=?||substr(data,11) where dono=? and data>=?").run(dd(1), dono, dd(0));
@@ -203,11 +203,17 @@ assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limi
   const x = (await call('leitura?par=BTCEUR')).j; assert.equal(x.forca, 3); assert.deepEqual(x.serie, [[dd(2), 9], [dd(1), 10]]);  // o dia por fechar não entra
   assert.equal((await call('leitura?par=XRPEUR')).s, 503); assert.equal((await call('leitura?par=%27')).s, 400); assert.equal((await call('trading')).j.leituras.length, 2);
   assert.deepEqual(await C.robo(env, {}, meio), []);  // sem preço ao vivo não negoceia
-  assert.deepEqual(await C.robo(env, V, meio), ['comprar BTCEUR']); perto((await tem()).BTCEUR, 10, 0.02); assert.deepEqual(await C.robo(env, V, meio), []);
+  assert.deepEqual(await C.robo(env, V, meio), ['comprar BTCEUR']); perto((await tem()).BTCEUR, 5, 0.02); assert.deepEqual(await C.robo(env, V, meio), []);
   ontem(); muda([L('BTC', 0.45), L('ETH', 0)]); assert.deepEqual(await C.robo(env, V, meio), []);  // diferença pequena: não gasta comissões
-  muda([L('BTC', 0.1), L('ETH', 0.5)]); assert.deepEqual(await C.robo(env, V, meio), ['vender BTCEUR', 'comprar ETHEUR']); perto((await tem()).BTCEUR, 2.5, 0.05);
+  muda([L('BTC', 0.1), L('ETH', 0.5)]); assert.deepEqual(await C.robo(env, V, meio), ['vender BTCEUR', 'comprar ETHEUR']); perto((await tem()).BTCEUR, 1.25, 0.05);
   muda([L('BTC', 0), L('ETH', 0.5)]); assert.deepEqual(await C.robo(env, V, meio), []);  // uma decisão por dia
   ontem(); assert.deepEqual(await C.robo(env, V, meio), ['vender BTCEUR']); assert.deepEqual(Object.keys(await tem()), ['ETHEUR']); }
+// Leitura em minutos: vem do que o minutos.py gravou, e o robô dela aparece com os custos à parte
+{ const v = { dia: meio, fecho: 10, forca: 2, prazos: 9, peso: 0.2, entrar: 11, sair: 9, sair_tudo: 8, mudou: 0, sinais: [], serie: [[meio, 10]] }, btc = moeda('BTC', { analise: { ...analise, tendencia: { ...v, dia: dd(1), forca: 0 } } });
+  env = falsa({ ...DADOS, base: { ...BASE, mercados: [btc] }, robo: { desde: dd(1), visto: agora }, 'min:BTCEUR': { '15m': v }, robo_min: { desde: meio, visto: meio, banca: 49.5, inicial: 50, vendas: 1, ganhas: 0, ordens: 7, custos: 0.2, ops: [{ par: 'SXRV.EUR', abriu: meio, fechou: meio, resultado: -0.3 }], contas: { BTCEUR: { valor: 12, parte: 0.5 }, ETHEUR: { valor: 12, parte: 0 } } } });
+  const x = (await call('leitura?par=BTCEUR&escala=15m')).j; assert.equal(x.forca, 2); assert.equal(x.dia_forca, 0); assert.equal(x.serie.length, 1);
+  assert.equal((await call('leitura?par=BTCEUR&escala=5m')).s, 503); assert.equal((await call('leitura?par=BTCEUR&escala=2m')).s, 400);
+  const r = (await call('trading')).j.robos.at(-1); assert.equal(r.minutos, true); assert.equal(r.custos, 0.2); assert.deepEqual(r.dentro, [{ par: 'BTCEUR', base: 'BTC', valor: 6 }]); assert.equal(r.fechadas[0].base, 'SXRV'); }
 // Robô TCT: só se mostra o que a análise registou, e avisa quando fecha
 { const op = { lado: -1, abriu: meio - 72e5, entrada: 25000, saida: 25050, alvo: 24900, risco: 0.25, fechou: meio - 36e5, preco: 25050, resultado: -0.275 };
   env = falsa({ ...DADOS, robo: { desde: dd(1), visto: agora }, tct: { desde: meio - 864e5, visto: meio, banca: 49.725, inicial: 50, vendas: 1, ganhas: 0, ops: [op], aberta: { ...op, lado: 1, saida: 24950, alvo: 25100 }, preco: 25010 } });

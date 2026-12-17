@@ -240,7 +240,8 @@ def mercados(agora, antes=()):
                 'queda': criterios.queda_forte(xs, fim, SEMANA), 'media50': criterios.media(xs, fim, 50), 'fecho': xs[fim],
                 'pior7': min(janela[i + SEMANA] / janela[i] - 1 for i in range(len(janela) - SEMANA)),
                 'guardar': {'anos': round(anos, 1), 'resultado': xs[-1] / xs[0] - 1, 'por_ano': (xs[-1] / xs[0]) ** (1 / anos) - 1, 'pior_queda': pior},
-                'trading': trading(v, fim, grau != 'baixo' and abs(var) <= SALTO), **({'mensal': mensal(v), 'tendencia': tendencia.ler([x for x in v if x[0] < hoje])} if base == NASDAQ else {})}})
+                'trading': trading(v, fim, grau != 'baixo' and abs(var) <= SALTO), **({'mensal': mensal(v)} if base == NASDAQ else {}),
+                **({'tendencia': tendencia.ler([x for x in v if x[0] < hoje], 252)} if grau != 'baixo' and (classe == 'etf' or base == 'OURO') else {})}})
     # Os de risco baixo ficam de fora: mexem-se tão pouco que nunca cobrem a comissão.
     testes = {c: avaliar([[f for _, f in series[a[2]]] for a in ATIVOS if a[1] == c and a[2] in series and risco([f for _, f in series[a[2]]]) != 'baixo']) for c in ('acoes', 'etf', 'materias')}
     etf = [(b + '.EUR', CUSTO_BAIXO, [x for x in series[c] if x[0] < hoje]) for b, k, c, *_ in ATIVOS if k == 'etf' and c in series and risco([f for _, f in series[c]]) != 'baixo']

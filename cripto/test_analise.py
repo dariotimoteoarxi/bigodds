@@ -10,6 +10,7 @@ import bolsa
 import criterios
 import externo
 import mercado
+import minutos
 import tct
 import tendencia
 import noticias
@@ -153,6 +154,37 @@ class Tendencia(unittest.TestCase):
         self.assertGreater(ler(dentro['sair_tudo'] + 0.01), 0)
         self.assertEqual(ler(dentro['sair_tudo'] - 0.01), 0)
         self.assertGreater(tendencia.ler(self.dias(plano + [fora['entrar'] + 0.01]))['forca'], 0)
+
+
+class Minutos(unittest.TestCase):
+    def test_robo_so_avanca_e_paga_custos(self):
+        rnd = random.Random(4)
+        x, v = 100.0, []
+        for i in range(900):
+            x *= 1 + rnd.gauss(0, 0.004)
+            v.append((1_700_000_000_000 + i * 900_000, x))
+        par, custo = next(iter(minutos.ROBO.items()))
+        inicio = minutos.atualizar(None, {par: v[:420]}, 1)
+        self.assertEqual((inicio['ordens'], inicio['banca']), (0, 50.0))  # na primeira vez só marca o início
+        tudo, aos = minutos.atualizar(inicio, {par: v}, 1), inicio
+        for fim in range(430, 901, 47):
+            novo = minutos.atualizar(aos, {par: v[:fim]}, 1)
+            self.assertEqual(novo['ops'][:len(aos['ops'])], aos['ops'])  # o registado não muda
+            aos = novo
+        aos = minutos.atualizar(aos, {par: v}, 1)
+        self.assertEqual((aos['ordens'], aos['vendas']), (tudo['ordens'], tudo['vendas']))  # aos bocados dá o mesmo que de uma vez
+        self.assertAlmostEqual(aos['banca'], tudo['banca'])
+        self.assertGreater(tudo['vendas'], 0)
+        # conta feita à parte: parte decidida no fecho, ganho na vela seguinte, custo em cada troca
+        ps = tendencia.pesos([f for _, f in v], minutos.ano_em_velas(v))
+        valor, parte = 50 / len(minutos.ROBO), 0.0
+        for i in range(420, 900):
+            valor *= 1 + parte * (v[i][1] / v[i - 1][1] - 1)
+            p = ps[i - 360]
+            if abs(p - parte) > 0.1 or (p == 0 and parte):
+                valor, parte = valor - abs(p - parte) * valor * custo, p
+        self.assertAlmostEqual(tudo['contas'][par]['valor'], valor)
+        self.assertEqual(minutos.atualizar(tudo, {}, 1), tudo)  # fonte em baixo: fica igual
 
 
 class Tct(unittest.TestCase):
