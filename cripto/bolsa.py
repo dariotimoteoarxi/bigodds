@@ -62,6 +62,7 @@ ATIVOS = [
     ('JMT', 'acoes', 'JMT.LS', 'PTJMT0AE0001', 'Jerónimo Martins', ''),
     ('BCP', 'acoes', 'BCP.LS', 'PTBCP0AM0015', 'BCP', ''),
 ]
+NASDAQ = 'SXRV'             # o único gráfico com a estratégia mensal (ver mensal)
 SEMANA = 5                 # dias de bolsa
 CUSTO_BAIXO, CUSTO_ALTO = 0.002, 0.005  # por ordem, com execução pior do que o fecho incluída
 SALTO = 0.35               # de um dia para o outro: pode ser um desdobramento de ações, não uma queda
@@ -130,6 +131,54 @@ def operacoes(fechos, ini, fim, custo, semana=SEMANA):
     return ops
 
 
+def mensal(v):
+    """Estratégia do Nasdaq: uma decisão por mês. No último fecho de cada mês, dentro se estiver acima da média de 200 dias, fora se não.
+    Escolhida a 17/12/2026 entre cinco, no índice desde 1985 e neste fundo em 10 anos. Perde para guardar sempre, mas com quedas menores no índice.
+    Devolve o estado do último mês fechado e o teste do passado, com compra e venda no fecho seguinte."""
+    xs, soma = [f for _, f in v], [0.0, *accumulate(f for _, f in v)]
+    med = lambda i: (soma[i + 1] - soma[i - 199]) / 200
+    fins = [i for i in range(200, len(v) - 1) if v[i][0][:7] != v[i + 1][0][:7]]
+    if not fins:
+        return None
+    ops, entrada, valor, topo, pior, topo_g, pior_g = 0, None, 1.0, 1.0, 0.0, 0.0, 0.0
+    for i in range(200, len(v)):
+        agora = valor * xs[i] / entrada if entrada else valor
+        topo, topo_g = max(topo, agora), max(topo_g, xs[i])
+        pior, pior_g = min(pior, agora / topo - 1), min(pior_g, xs[i] / topo_g - 1)
+        if i in fins and (xs[i] > med(i)) != bool(entrada):
+            if entrada:
+                valor *= xs[i + 1] * (1 - CUSTO_BAIXO) / (entrada * (1 + CUSTO_BAIXO))
+                entrada, ops = None, ops + 1
+            else:
+                entrada = xs[i + 1]
+    final, anos = valor * xs[-1] / entrada if entrada else valor, (dt.date.fromisoformat(v[-1][0]) - dt.date.fromisoformat(v[200][0])).days / 365.25
+    u, ano = fins[-1], lambda x: x ** (1 / anos) - 1
+    return {'dentro': xs[u] > med(u), 'dia': v[u][0], 'fecho': xs[u], 'media200': med(u), 'media200_agora': med(len(v) - 1), 'anos': round(anos, 1),
+            'vendas': ops, 'por_ano': ano(final), 'pior': pior, 'guardar_por_ano': ano(xs[-1] / xs[200]), 'guardar_pior': pior_g}
+
+
+def do_dia(ativos, janela=14):
+    """O ativo com mais movimento para o custo que tem, e a prova no passado. ativos: [(par, custo ida e volta, [(dia, fecho)])], só dias fechados.
+    Testado a 17/12/2026: o movimento de um dia prevê-se bem pelo dos anteriores, a direção não (nem pela subida de ontem, de 20 ou de 60 dias, nem pelo volume).
+    Por isso devolve também quanto rendeu comprar todos os dias o escolhido: serve para não o confundir com um sinal de compra."""
+    por_dia, hoje = {}, []
+    for par, custo, v in ativos:
+        r = [b / a - 1 for (_, a), (_, b) in zip(v, v[1:])]
+        soma = [0.0, *accumulate(abs(x) for x in r)]
+        mov = lambda i: (soma[i] - soma[i - janela]) / janela  # só com os dias antes de i
+        for i in range(janela, len(r)):
+            por_dia.setdefault(v[i + 1][0], []).append((mov(i) / custo, r[i], custo))
+        if len(r) >= janela:
+            hoje.append({'par': par, 'movimento': mov(len(r)), 'custo': custo})
+    dias = [x for x in por_dia.values() if len(x) >= 5]
+    if len(dias) < 200 or len(hoje) < 5:
+        return None
+    escolhas = [(max(x), st.median(abs(r) for _, r, _ in x)) for x in dias]
+    return {'lista': sorted(hoje, key=lambda a: -a['movimento'] / a['custo'])[:3], 'entre': len(hoje), 'dias': len(dias),
+            'mexeu_mais': sum(abs(e[1]) > m for e, m in escolhas) / len(dias), 'rendeu': sum(e[1] - e[2] for e, _ in escolhas) / len(dias),
+            'ganhou': sum(e[1] > e[2] for e, _ in escolhas) / len(dias)}
+
+
 def avaliar(series, semana=SEMANA):
     """A estratégia só dá sinais numa classe se, nas duas metades do histórico e já com custos baixos, a média por
     operação for positiva e a maioria dos ativos ganhar. Com menos de 5 ativos não há conclusão."""
@@ -190,9 +239,11 @@ def mercados(agora, antes=()):
                 'queda': criterios.queda_forte(xs, fim, SEMANA), 'media50': criterios.media(xs, fim, 50), 'fecho': xs[fim],
                 'pior7': min(janela[i + SEMANA] / janela[i] - 1 for i in range(len(janela) - SEMANA)),
                 'guardar': {'anos': round(anos, 1), 'resultado': xs[-1] / xs[0] - 1, 'por_ano': (xs[-1] / xs[0]) ** (1 / anos) - 1, 'pior_queda': pior},
-                'trading': trading(v, fim, grau != 'baixo' and abs(var) <= SALTO)}})
+                'trading': trading(v, fim, grau != 'baixo' and abs(var) <= SALTO), **({'mensal': mensal(v)} if base == NASDAQ else {})}})
     # Os de risco baixo ficam de fora: mexem-se tão pouco que nunca cobrem a comissão.
     testes = {c: avaliar([[f for _, f in series[a[2]]] for a in ATIVOS if a[1] == c and a[2] in series and risco([f for _, f in series[a[2]]]) != 'baixo']) for c in ('acoes', 'etf', 'materias')}
+    etf = [(b + '.EUR', CUSTO_BAIXO, [x for x in series[c] if x[0] < hoje]) for b, k, c, *_ in ATIVOS if k == 'etf' and c in series and risco([f for _, f in series[c]]) != 'baixo']
+    testes['dia_etf'] = do_dia(etf)
     return out, fechos, testes
 
 

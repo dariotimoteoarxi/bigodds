@@ -13,7 +13,7 @@ const lerNum = t => { t = String(t).trim(); return !t || /^[1-9]\d{0,2}(\.\d{3})
 const NOMES = {BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', XRP: 'XRP', ADA: 'Cardano', BNB: 'BNB', DOGE: 'Dogecoin', LTC: 'Litecoin', TRX: 'Tron', LINK: 'Chainlink', DOT: 'Polkadot', AVAX: 'Avalanche', SUI: 'Sui', XLM: 'Stellar', NEAR: 'Near', BCH: 'Bitcoin Cash', SHIB: 'Shiba Inu'};
 const CLASSES = {cripto: 'Cripto', etf: 'Fundos (ETF)', acoes: 'Ações', materias: 'Ouro e matérias-primas'};
 const sigla = par => par.replace(/\.?EUR$/, '');
-const nome = (b, n) => n ? `${esc(n)} <span class="muted">${esc(b)}</span>` : NOMES[b] ? `${NOMES[b]} <span class="muted">${esc(b)}</span>` : esc(b);
+const nome = (b, n) => n && n !== b ? `${esc(n)} <span class="muted">${esc(b)}</span>` : NOMES[b] ? `${NOMES[b]} <span class="muted">${esc(b)}</span>` : esc(b);
 let simAnexada = null;
 
 // A palavra-passe fica só neste aparelho (a mesma do Bigodds). Vai codificada porque os cabeçalhos não aceitam acentos.
@@ -277,7 +277,7 @@ function renderSim(s) {
 
 // Trading: sinais de curto prazo e conta de treino, com dinheiro a fingir.
 const carregarTrading = () => carregar('#trading-corpo', async el => {
-  const d = await api('/api/trading'), R = d.limites_robo, X = d.testes.cripto, T = d.treino, dif = T.banca - T.inicial, D = T.desempenho;
+  const d = await api('/api/trading'), Q = d.nasdaq, R = d.limites_robo, X = d.testes.cripto, T = d.treino, dif = T.banca - T.inicial, D = T.desempenho;
   const teste = c => d.testes[c] && `<tr><td>${CLASSES[c]}</td><td class="n ${cls(d.testes[c].media)}">${pct(d.testes[c].media)}</td><td class="n">${pct(d.testes[c].acerto, 0).replace('+', '')}</td><td class="n">${d.testes[c].ganham} de ${d.testes[c].ativos}</td><td class="n">${d.testes[c].batem_guardar} de ${d.testes[c].ativos}</td><td>${d.testes[c].aprovada ? 'Dá sinais' : 'Reprovada: sem sinais'}</td></tr>`;
   const A = d.testes.acoes;
   el.innerHTML = `
@@ -291,19 +291,42 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
         <dt>Quanto pôr, no máximo</dt><dd>${s.montante ? eur(s.montante) : '0 €'}</dd><dt>Ganho médio no passado</dt><dd>${eur(s.media_eur)} em ${eur(s.valor)}</dd><dt>Comissões, ida e volta</dt><dd>${eur(s.custo_ida_volta)}</dd></dl>
       ${s.compensa ? '' : '<p class="aviso">Não compensa com a tua comissão: ela come o ganho médio. Só para treino.</p>'}
       <button class="primario" data-treinar="${esc(s.par)}">Comprar a fingir</button> <button class="secundario" data-simular="${esc(s.par)}" data-classe="${s.classe}">Analisar e simular</button></article>`).join('')}
+    <article class="cartao espaco"><h3>Por onde começo?</h3>
+      <ol><li>Vê em baixo o melhor do dia. É onde há mais movimento.</li><li>Compra-o a fingir na conta de treino, com o montante indicado, e decide antes a que preço sais.</li><li>Repete até teres 30 vendas. Se o total for negativo, não passes para dinheiro real.</li></ol></article>
+    ${Object.keys(d.dia).length ? `<h2>O melhor do dia para trading</h2>
+    <p>É o ativo que mais se mexe para o custo que tem. Diz <strong>onde</strong> há movimento, não diz se vai subir ou descer.</p>
+    <div class="grelha3">${Object.entries(d.dia).map(([k, x]) => { const a = x.lista[0]; return `<article class="cartao"><h3>${CLASSES[k]}: ${nome(a.base, a.nome)}</h3>
+      <dl class="num"><dt>Mexe-se num dia típico</dt><dd>${pct(a.movimento).replace('+', '')}</dd><dt>Custo de comprar e vender</dt><dd>${pct(a.custo, 2).replace('+', '')}</dd><dt>Montante para arriscar até 1 % (${eur(a.risco)})</dt><dd>${eur(a.montante)}</dd></dl>
+      <p><strong>Comprovado:</strong> em ${num(x.dias, 0)} dias, o escolhido mexeu-se mais do que a maioria em ${num(x.mexeu_mais * 100, 0)} de cada 100.</p>
+      <p><strong>Não comprovado:</strong> a direção. Comprá-lo todos os dias e vender no dia seguinte deu ${pct(x.rendeu, 2)} por dia, em média, já com custos. Ganhou em ${num(x.ganhou * 100, 0)} de cada 100 dias.</p>
+      <p class="muted">A seguir: ${x.lista.slice(1).map(y => `${esc(y.base)} (${pct(y.movimento).replace('+', '')})`).join(', ')}. ${k === 'cripto' ? `Na MEXC: ${esc(a.mexc || '')}.` : 'Não se compra na MEXC.'}</p>
+      <button class="primario" data-treinar="${esc(a.par)}" data-montante="${a.montante.toFixed(2)}">Comprar a fingir</button> <button class="secundario" data-simular="${esc(a.par)}" data-classe="${esc(a.classe)}">Analisar e simular</button></article>`; }).join('')}</div>` : ''}
+    ${Q?.dia ? `<h2>Um só gráfico: Nasdaq</h2>
+    <article class="cartao"><h3>${Q.dentro ? 'A regra diz: estar dentro' : 'A regra diz: estar fora'}</h3>
+      <p>${esc(Q.nome)}, ${preco(Q.preco)}. No último fecho de mês (${dia(Q.dia)}) estava ${Q.dentro ? 'acima' : 'abaixo'} da média de 200 dias: ${preco(Q.fecho)} contra ${preco(Q.media200)}. A média está agora em ${preco(Q.media200_agora)}.</p>
+      <ul><li><strong>Quando olhar:</strong> uma vez por mês, depois do último dia de bolsa. Nos outros dias não se faz nada.</li>
+        <li><strong>Comprar ou manter</strong> se o mês fechou acima da média de 200 dias.</li><li><strong>Vender ou ficar de fora</strong> se fechou abaixo.</li></ul>
+      <dl class="num"><dt>Regra, por ano (${num(Q.anos, 1)} anos)</dt><dd>${pct(Q.por_ano)}</dd><dt>Guardar sempre, por ano</dt><dd>${pct(Q.guardar_por_ano)}</dd><dt>Pior queda com a regra</dt><dd>${pct(Q.pior, 0)}</dd><dt>Pior queda a guardar</dt><dd>${pct(Q.guardar_pior, 0)}</dd></dl>
+      <details><summary>O que também testei e porque ficou de fora</summary>
+        <p>A 17/12/2026, no índice desde 1985, esta regra deu 11,6 % por ano com uma pior queda de 40 %. Guardar sempre deu 13,8 %, com uma pior queda de 83 %.</p>
+        <ul><li><strong>Comprar depois de uma queda</strong> (<a href="https://chartschool.stockcharts.com/table-of-contents/trading-strategies-and-models/trading-strategies/rsi-2" target="_blank" rel="noopener">RSI de 2 dias, de Larry Connors</a>): acertou 65 em 100, mas deu só 2,9 % por ano. Com custos de 0,3 % por ordem, perdeu.</li>
+          <li><strong>Esperar pelo sinal de viragem em 5 minutos:</strong> perdeu nos últimos 60 dias de bolsa, mesmo sem comissões.</li>
+          <li><strong>O mesmo em 1 hora:</strong> média positiva, mas com poucas operações (41 a 72 em quase 3 anos). Pode ter sido sorte.</li>
+          <li><strong>Rutura da primeira hora nos EUA</strong> (parecida com a do <a href="https://papers.ssrn.com/abstract=4416622" target="_blank" rel="noopener">estudo de Zarattini e Aziz</a>): em 682 dias ganhou sem custos. Com 0,05 % por ordem, perdeu.</li></ul></details>
+      <p class="muted">Não se compra na MEXC: é um fundo cotado na bolsa (ISIN ${esc(Q.isin)}) e pede uma corretora que venda frações. O passado não garante o futuro.</p></article>` : ''}
     <h2>O robô</h2>
     <p>Um robô segue a estratégia sozinho, dia e noite, com dinheiro a fingir e preços reais: os da MEXC na cripto. Não mexe no teu dinheiro nem tem ligação a nenhuma plataforma.</p>
     ${d.ronda ? `<p class="muted">A trabalhar desde ${dia(d.ronda.desde)}. Última verificação: ${new Date(d.ronda.visto).toLocaleString('pt-PT', {dateStyle: 'short', timeStyle: 'short'})}.${Date.now() - Date.parse(d.ronda.visto) > 2 * 36e5 ? ' <span class="aviso">Está parado há mais de 2 horas.</span>' : ''}</p>` : '<p class="muted">A primeira ronda ainda não correu.</p>'}
     <div class="grelha3">${d.robos.map(r => { const g = r.banca - r.inicial; return `<article class="cartao"><h3>${esc(r.nome)}</h3>
       <div class="veredicto num">${eur(r.banca)}</div><p class="${cls(g)}">${g >= 0.005 ? `Ganho de ${eur(g)}` : g <= -0.005 ? `Perda de ${eur(-g)}` : 'Sem alteração'}${r.desempenho.vendas ? ` e ${r.desempenho.vendas} vendas feitas` : ', ainda sem vendas'}</p>
       ${r.experiencia ? '<p class="muted">É uma experiência: na cripto a estratégia reprovou no teste do passado.</p>' : ''}
-      ${r.posicoes.length ? `<dl class="num">${r.posicoes.map(x => `<dt>${nome(x.base, x.nome)}</dt><dd class="${cls(x.resultado_eur)}">${eur(x.valor_liquido ?? x.custo)} (${eur(x.resultado_eur)})</dd>`).join('')}</dl>` : '<p>Não tem nada comprado. Está à espera de um sinal.</p>'}
+      ${r.posicoes.length ? `<dl class="num">${r.posicoes.map(x => `<dt>${nome(x.base, x.nome)}</dt><dd class="${cls(x.resultado_eur)}">${eur(x.valor_liquido ?? x.custo)} (${eur(x.resultado_eur)})</dd>`).join('')}</dl>` : `<p>Não tem nada comprado. ${r.nome === 'Nasdaq' && Q?.dentro ? 'Compra quando a bolsa abrir.' : 'Está à espera de um sinal.'}</p>`}
       ${r.fechadas.length ? `<details><summary>Últimas vendas</summary><dl class="num">${r.fechadas.map(v => `<dt>${nome(v.base, v.nome)}, ${dia(v.data)}</dt><dd class="${cls(v.resultado)}">${eur(v.resultado)}</dd>`).join('')}</dl></details>` : ''}</article>`; }).join('')}</div>
-    <details class="cartao espaco"><summary><strong>Que regras segue, porque funciona e porque falha</strong></summary>
+    <details class="cartao espaco"><summary><strong>Que regras segue nas ações e na cripto, porque funciona e porque falha</strong></summary>
       <h3 class="espaco">Regras</h3>
       <ul><li><strong>Compra</strong> quando o dia fecha acima do preço mais alto dos 20 dias anteriores e também acima do preço médio de 200 dias.</li>
         <li><strong>Vende</strong> quando o dia fecha abaixo do preço mais baixo dos 10 dias anteriores, ou logo que o preço desce até ao preço de saída, calculado com as piores semanas desse ativo.</li>
-        <li><strong>Quanto põe:</strong> no máximo ${eur(R.max_por_operacao)} por compra e ${eur(R.exposicao_max)} ao todo, de forma a não perder mais de cerca de ${eur(R.perda_max_por_operacao)} em cada uma.</li>
+        <li><strong>Quanto põe:</strong> escolhe o valor sozinho, pelo risco e pelo histórico. Quanto mais o ativo costuma cair, menos põe. No máximo ${eur(R.max_por_operacao)} por compra e ${eur(R.exposicao_max)} ao todo, de forma a não perder mais de cerca de ${eur(R.perda_max_por_operacao)} em cada uma.</li>
         <li><strong>Pára</strong> de comprar se perder ${eur(R.perda_max_mensal)} num mês ou se fizer ${num(R.max_operacoes_semana, 0)} operações em 7 dias.</li>
         <li>Verifica os preços de 5 em 5 minutos de dia e de 30 em 30 de noite. Só compra moedas com bastante negociação e mais de 200 dias. Não compra memecoins.</li></ul>
       <h3>Em que se baseia</h3>
@@ -339,7 +362,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
     catch (e) { msg(`<span class="perda">${esc(e.message)}</span>`); if (bt) bt.disabled = false; $('#msg-treino').scrollIntoView({block: 'center'}); }
   };
   $('#form-treino').onsubmit = e => { e.preventDefault(); agir({acao: 'comprar', par: e.target.par.value, montante: lerNum(e.target.montante.value)}, e.target.querySelector('button')); };
-  el.querySelectorAll('[data-treinar]').forEach(b => b.onclick = () => { const f = $('#form-treino'); f.par.value = b.dataset.treinar; f.scrollIntoView({block: 'center'}); });
+  el.querySelectorAll('[data-treinar]').forEach(b => b.onclick = () => { const f = $('#form-treino'); f.par.value = b.dataset.treinar; if (b.dataset.montante) f.montante.value = b.dataset.montante.replace('.', ','); f.scrollIntoView({block: 'center'}); });
   el.querySelectorAll('[data-vender]').forEach(b => b.onclick = () => agir({acao: 'vender', par: b.dataset.vender}, b));
   el.querySelectorAll('[data-simular]').forEach(b => b.onclick = () => { parPedido = b.dataset.simular; montantePedido = ''; $('#filtro-classe').value = b.dataset.classe; mostrar('oportunidades'); });
   if ($('#recomecar')) $('#recomecar').onclick = () => confirm('Apagar todo o treino e voltar ao início? O teu plano real não muda.') && agir({acao: 'recomecar'});

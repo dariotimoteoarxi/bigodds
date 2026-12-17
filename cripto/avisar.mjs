@@ -28,10 +28,11 @@ export async function avisar(env, precos, enviar = enviarAviso, agora = Date.now
 }
 
 // A D1 vista do GitHub, com a mesma forma que tem dentro da Cloudflare.
-async function d1(token, conta) {
-  const api = async (caminho, corpo) => {
+export async function d1(token, conta, espera = 2000) {
+  const api = async (caminho, corpo, resta = 2) => {
     const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${conta}/d1/database${caminho}`, { method: corpo ? 'POST' : 'GET', signal: AbortSignal.timeout(30000),
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: corpo && JSON.stringify(corpo) });
+    if ([401, 429].includes(r.status) && resta) { await new Promise(f => setTimeout(f, espera)); return api(caminho, corpo, resta - 1); }  // recusas passageiras (vistas a 17/12/2026): o pedido não chegou a correr
     if (!r.ok) throw new Error('D1 ' + r.status);
     return (await r.json()).result;
   };

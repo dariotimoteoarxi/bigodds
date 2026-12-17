@@ -29,10 +29,12 @@ export const MODOS = {
 const TREINO = ' #treino';  // a conta de treino é outro dono: nunca se mistura com o plano real
 // Robôs: compram e vendem sozinhos, só com dinheiro a fingir, na mesma tabela e com donos próprios. Na cripto pagam os preços reais de compra
 // e de venda da MEXC e 0,05 %; na bolsa 0,02 € por ordem, 0,2 % de 10 €, como no teste do histórico. O da cripto é uma experiência: ali a estratégia reprovou no teste.
-const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes', 'etf'], so_aprovadas: true }, { dono: '#robo cripto', nome: 'Cripto', classes: ['cripto'], so_aprovadas: false }];
+const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes', 'etf'], so_aprovadas: true }, { dono: '#robo cripto', nome: 'Cripto', classes: ['cripto'], so_aprovadas: false },
+  { dono: '#robo nasdaq', nome: 'Nasdaq', mensal: true }];  // um só gráfico, uma decisão por mês, com o dinheiro todo (ver mensal em bolsa.py)
 const LIM_ROBO = { ...LIMITES, max_operacoes_semana: 10, comissao_bolsa_eur: 0.02 };
 const TROCA = 0.0008;  // comissão da MEXC no par EUR/USDT (ver mercado.py)
 const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
+const RISCO_DIA = 0.01;  // da banca, se o dia correr contra ti o movimento típico
 const MINIMO_ORDEM = 2, DIAS = 864e5, HORAS_VALIDA = 12;
 
 const mau = (msg, status = 400) => { throw Object.assign(new Error(msg), { status }); };
@@ -321,13 +323,17 @@ function motivoSaida(x, preco, t) {
 async function contaFingida(env, dono, b, vivos) {
   const e = await ler(env, dono), p = await estadoPlano(env, dono, b, e, vivos), f = Object.fromEntries((b?.mercados || []).map(m => [m.par, m]));
   return { banca: r2(p.capital.disponivel + soma(p.posicoes.map(x => x.valor_liquido ?? x.custo))), inicial: p.capital.inicial, disponivel: p.capital.disponivel, desempenho: p.desempenho, erro_precos: p.erro_precos,
-    posicoes: p.posicoes.map(x => ({ ...x, base: sigla(x.par), sair: motivoSaida(x, x.preco_atual, f[x.par]?.analise.trading) })),
+    posicoes: p.posicoes.map(x => ({ ...x, base: sigla(x.par), sair: dono === '#robo nasdaq' ? null : motivoSaida(x, x.preco_atual, f[x.par]?.analise.trading) })),
     fechadas: e.c.vendas.slice(-10).toReversed().map(v => ({ data: v.data, base: sigla(v.par), nome: f[v.par]?.nome, resultado: r2(v.resultado) })) };
 }
 async function trading(env, dono, vivos) {
   const { base: b, robo: ronda } = await analise(env, 'base', 'robo'), e = await ler(env, dono);
-  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null, limites_robo: LIM_ROBO, treino: await contaFingida(env, dono + TREINO, b, vivos),
-    robos: ronda ? await Promise.all(ROBOS.map(async r => ({ nome: r.nome, experiencia: !r.so_aprovadas, ...await contaFingida(env, r.dono, b, vivos) }))) : [], ronda,
+  return { ...sinaisTrading(b, e.lim, e.c), limites: e.lim, atualizado: b?.gerado || null, limites_robo: LIM_ROBO,
+    dia: Object.fromEntries(['cripto', 'etf'].filter(k => b?.trading?.['dia_' + k] && !b.velha).map(k => [k, { ...b.trading['dia_' + k], lista: b.trading['dia_' + k].lista.map(x => {
+      const m = b.mercados.find(m => m.par === x.par), risco = e.lim.capital_inicial * RISCO_DIA;
+      return { ...x, base: sigla(x.par), nome: m?.nome, classe: m?.classe || 'cripto', mexc: m?.mexc, risco, montante: Math.min(risco / (x.movimento + x.custo), e.lim.max_por_operacao) };
+    }) }])), nasdaq: (m => m && !m.velho ? { par: m.par, nome: m.nome, isin: m.isin, preco: m.preco, dia_preco: m.dia, ...m.analise.mensal } : null)(b?.mercados.find(m => m.analise.mensal)), treino: await contaFingida(env, dono + TREINO, b, vivos),
+    robos: ronda ? await Promise.all(ROBOS.map(async r => ({ nome: r.nome, experiencia: r.so_aprovadas === false, ...await contaFingida(env, r.dono, b, vivos) }))) : [], ronda,
     ativos: (b?.mercados || []).filter(m => !m.velho && !m.delisting && m.analise.queda).map(m => ({ par: m.par, base: m.base, nome: m.nome, classe: m.classe || 'cripto' })) };
 }
 // Compra ou vende a fingir ao preço do momento. Passa pelas mesmas validações do plano real, noutra conta.
@@ -346,7 +352,7 @@ async function treinar(env, conta, d, vivos, porque = 'Treino') {
   if (!(montante >= 1)) mau('O mínimo é 1 €.');
   if (montante > livre + 1e-9) mau(`No treino só tens ${eur(livre)} por investir.`);
   if (taxa >= montante) mau('A comissão levava o dinheiro todo. Muda-a em Plano, se a tua corretora cobrar menos.');
-  return registar(env, conta, { tipo: 'compra', par, quantidade: (montante - taxa) / l.ask, preco: l.ask, comissao_eur: taxa, stop: m.analise.queda ? l.ask * (1 - m.analise.queda) : null, justificacao: porque });
+  return registar(env, conta, { tipo: 'compra', par, quantidade: (montante - taxa) / l.ask, preco: l.ask, comissao_eur: taxa, stop: m.analise.queda && d.stop !== false ? l.ask * (1 - m.analise.queda) : null, justificacao: porque });
 }
 
 // Uma ronda dos robôs, chamada pelo GitHub (avisar.mjs). Só negoceia com preços frescos: cripto com o preço do momento, bolsa durante a sessão.
@@ -355,9 +361,18 @@ export async function robo(env, vivos, agora = Date.now()) {
   if (!b || b.velha) return feitas;
   const fresco = m => eCripto(m.par) ? naMexc(m, vivos)?.bid > 0 && naMexc(m, vivos).ask > 0 : m.dia === hora.slice(0, 10) && hora.slice(11, 16) >= '08:15' && hora.slice(11, 16) < '16:30' && agora - Date.parse(m.visto_em) < 36e5;
   for (const r of ROBOS) {
-    const ms = b.mercados.filter(m => r.classes.includes(m.classe || 'cripto') && fresco(m));
+    const ms = b.mercados.filter(m => (r.mensal ? m.analise.mensal : r.classes.includes(m.classe || 'cripto')) && fresco(m));
     const negociar = async (m, d, porque) => { await treinar(env, r.dono, { ...d, par: m.par }, vivos, porque); feitas.push(d.acao + ' ' + m.par); };
     let e = await ler(env, r.dono);
+    if (r.mensal) {
+      for (const m of ms) {
+        const { dentro, dia } = m.analise.mensal, tem = !!e.c.abertas[m.par], livre = e.lim.capital_inicial + e.c.realizado - e.c.investido;
+        if (dentro === tem || e.decs.some(d => d.data.slice(0, 10) > dia)) continue;  // uma decisão por cada fecho de mês
+        if (tem) await negociar(m, { acao: 'vender' }, 'O mês fechou abaixo da média de 200 dias.');
+        else if (livre >= MINIMO_ORDEM) await negociar(m, { acao: 'comprar', montante: Math.floor(livre * 100) / 100, stop: false }, 'O mês fechou acima da média de 200 dias.');
+      }
+      continue;
+    }
     for (const m of ms) {
       const x = e.c.abertas[m.par], porque = x && motivoSaida(x, eCripto(m.par) ? naMexc(m, vivos).bid : m.preco, m.analise.trading);
       if (porque) await negociar(m, { acao: 'vender' }, porque);

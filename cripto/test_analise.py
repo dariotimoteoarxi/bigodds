@@ -150,6 +150,28 @@ class Bolsa(unittest.TestCase):
         self.assertFalse(bolsa.avaliar([sobe[::-1]] * 9)['aprovada'])
         self.assertIsNone(bolsa.avaliar([sobe[:300]]))
 
+    def test_escolha_do_dia_pelo_movimento_e_so_com_o_passado(self):
+        dias = [(dt.date(2024, 1, 1) + dt.timedelta(days=i)).isoformat() for i in range(401)]
+        a = [(str(k), 0.002, list(zip(dias, self.serie(400, 0, 0.002 * 3 ** k, k)))) for k in range(6)]
+        x = bolsa.do_dia(a)
+        self.assertEqual((x['lista'][0]['par'], x['entre'], x['dias']), ('5', 6, 386))
+        self.assertGreater(x['mexeu_mais'], 0.7)
+        a[5] = ('5', 0.1, a[5][2])  # caro de negociar: deixa de ser o melhor
+        self.assertNotEqual(bolsa.do_dia(a)['lista'][0]['par'], '5')
+        self.assertIsNone(bolsa.do_dia(a[:4]))
+
+    def test_mensal_decide_so_no_fecho_do_mes_e_nao_ve_o_futuro(self):
+        dias = [(dt.date(2023, 1, 1) + dt.timedelta(days=i)).isoformat() for i in range(700)]  # acaba a 30/11/2024: novembro ainda não conta
+        v = [(d, 100 + i) for i, d in enumerate(dias)]
+        m = bolsa.mensal(v)
+        self.assertEqual((m['dentro'], m['dia'], m['vendas'], round(m['pior'], 3)), (True, '2024-10-31', 0, 0))
+        self.assertLess(m['por_ano'], m['guardar_por_ano'])
+        a = bolsa.mensal(v[:-1] + [(dias[-1], 1)])  # queda a meio do mês: só conta no próximo fecho
+        self.assertEqual((a['dentro'], a['dia']), (True, '2024-10-31'))
+        cai = bolsa.mensal([(d, 1000 - i) for i, d in enumerate(dias)])
+        self.assertEqual((cai['dentro'], cai['por_ano'], cai['pior']), (False, 0, 0))
+        self.assertIsNone(bolsa.mensal(v[:200]))
+
     def test_fonte_em_baixo_mantem_o_que_se_sabia(self):
         agora = dt.datetime(2026, 12, 17, 15, tzinfo=dt.timezone.utc)
         dias = [(dt.date(2023, 1, 1) + dt.timedelta(days=i)).isoformat() for i in range(1201)]

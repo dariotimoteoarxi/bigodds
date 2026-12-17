@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as C from './core.js';
-import { avisar, enviarAviso } from './avisar.mjs';
+import { avisar, d1, enviarAviso } from './avisar.mjs';
 import { falsa } from './falsa-cloudflare.mjs';
 
 const agora = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Lisbon' }).replace(' ', 'T');
@@ -172,7 +172,7 @@ env = mundo([N(), acao('PARADA', { dia: dd(1) }, { trading: sinal }), acao('OURO
 assert.deepEqual((await call('trading')).j.robos, []);  // antes da primeira ronda
 assert.deepEqual(await C.robo(env, PV, meio), ['comprar NVDA.EUR', 'comprar BTCEUR']);  // preço de ontem e classe reprovada não contam
 assert.deepEqual(await C.robo(env, PV, meio), []);
-vivos = { BTCEUR: [10, 10] }; let rb = (await call('trading')).j; assert.equal(rb.robos.length, 2); assert.equal(rb.robos[0].posicoes[0].par, 'NVDA.EUR'); assert.ok(rb.robos[0].banca > 49.9 && rb.robos[0].banca < 50); assert.equal(rb.treino.posicoes.length, 0); assert.equal((await call('plano')).j.historico.length, 0);
+vivos = { BTCEUR: [10, 10] }; let rb = (await call('trading')).j; assert.equal(rb.robos.length, 3); assert.equal(rb.nasdaq, null); assert.deepEqual(rb.dia, {}); assert.equal(rb.robos[0].posicoes[0].par, 'NVDA.EUR'); assert.ok(rb.robos[0].banca > 49.9 && rb.robos[0].banca < 50); assert.equal(rb.treino.posicoes.length, 0); assert.equal((await call('plano')).j.historico.length, 0);
 muda([N({ trading: { ...sinal, sair: true } }), btcSinal]); assert.deepEqual(await C.robo(env, PV, meio), []);  // o fecho de ontem é anterior à compra: não conta
 assert.deepEqual(await C.robo(env, {}, meio), []); assert.deepEqual(await C.robo(env, { BTCEUR: { bid: 8.9, ask: 9 } }, Date.parse(dd(0) + 'T03:00:00Z')), ['vender BTCEUR']);  // preço de saída, também de noite
 assert.deepEqual(await C.robo(env, PV, meio), []);  // não volta a comprar com o mesmo sinal
@@ -187,6 +187,17 @@ env = falsa({ ...DADOS, base: { ...BASE, mercados: [{ ...BASE.mercados[3], mexc:
 s = (await call('simular?par=SOLEUR&montante=8')).j; perto(s.preco_estimado, 10 * 1.0008); assert.match(s.guia.join(), /troca os euros por USDT.*SOL\/USDT/); assert.ok(s.risco.cenarios[1].resultado_eur < 0);
 vivos = { SOLUSDT: [11, 11] }; assert.match((await call('simular?par=SOLEUR&montante=8')).j.risco.alertas.join(), /última análise/);  // sem câmbio não inventa um preço
 assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limites);
+
+// Robô do Nasdaq: uma decisão por fecho de mês, com o dinheiro todo e sem preço de saída
+{ const Q = (dentro, dia) => acao('SXRV', fresca2, { trading: { ...sinal, sinal: false }, mensal: { dentro, dia } }), dono = '#robo nasdaq', velho = dd(40), ontem = dd(1);
+  env = falsa({ ...DADOS, base: { ...BASE, mercados: [Q(false, velho)] } }); assert.deepEqual(await C.robo(env, {}, meio), []);
+  muda([Q(true, ontem)]); assert.deepEqual(await C.robo(env, {}, meio), ['comprar SXRV.EUR']); assert.deepEqual(await C.robo(env, {}, meio), []);
+  const x = (await call('trading')).j, r = x.robos[2]; assert.equal(x.nasdaq.dentro, true); assert.ok(r.posicoes[0].custo > 49.9 && !r.posicoes[0].stop && !r.posicoes[0].sair);
+  muda([Q(false, ontem)]); assert.deepEqual(await C.robo(env, {}, meio), []);  // o mesmo fecho de mês não conta duas vezes
+  env.DB.s.prepare('update cripto_decisoes set data=? where dono=?').run(dd(3) + 'T10:00:00', dono); assert.deepEqual(await C.robo(env, {}, meio), ['vender SXRV.EUR']); }
+// A D1 recusa às vezes um pedido válido (401): tenta de novo, mas não para sempre
+{ let n = 0; const recusa = k => { n = 0; globalThis.fetch = async u => ++n <= k ? new Response('', { status: 401 }) : Response.json({ result: u.includes('?name=') ? [{ name: 'bigodds', uuid: 'x' }] : [{ results: [{ a: 1 }] }] }); };
+  recusa(2); assert.deepEqual(await (await d1('t', 'c', 0)).prepare('x').first(), { a: 1 }); recusa(9); await assert.rejects(d1('t', 'c', 0), /D1 401/); assert.equal(n, 3); globalThis.fetch = mexc; }
 
 // --- avisos no telemóvel ---
 const DIA = 864e5, as = (dia, hora) => Date.parse(`2026-12-${dia}T${hora}:00Z`);  // no inverno, Lisboa = UTC

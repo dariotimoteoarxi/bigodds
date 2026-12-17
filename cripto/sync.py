@@ -51,7 +51,10 @@ def recolher(fontes_anteriores, antes=None):
         else:
             testes = antes.get('trading') or testes  # a fonte falhou: fica o que se sabia
     cripto = [[f for _, f in v] for m in lista if m['liquido'] and not m['memecoin'] and not m['novo'] and (v := _velas(m['par']))]
-    testes = {**testes, 'cripto': bolsa.avaliar(cripto, 7)}
+    hoje = agora.date().isoformat()
+    do_dia = bolsa.do_dia([(m['par'], max(m['spread'] or 0, 0.001), [x for x in v if x[0] < hoje]) for m in lista
+                           if m['liquido'] and not m['memecoin'] and not m['novo'] and not m['delisting'] and (v := _velas(m['par']))])
+    testes = {**testes, 'cripto': bolsa.avaliar(cripto, 7), 'dia_cripto': do_dia}
     ctx = mercado.contexto()
     ctx['falhas'] = ctx['falhas'] + falhas_mexc
     ativos = {a['par']: a for a in crit['ativos']}
