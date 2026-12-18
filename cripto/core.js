@@ -35,6 +35,8 @@ const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes
 // Arriscam 0,5 % da banca por operação (pedido a 17/12/2026). As compras ficam perto de 1 €, o mínimo da MEXC: com dinheiro real, uma posição
 // que caísse abaixo disso podia não se conseguir vender.
 const LIM_ROBO = { ...LIMITES, perda_max_por_operacao: LIMITES.capital_inicial * 0.005, minimo_ordem: 1, max_operacoes_semana: 10, comissao_bolsa_eur: 0.005 };
+// Dinheiro real (pedido a 18/12/2026): no máximo 5 € ao todo, só na leitura diária do Bitcoin. A app diz a ordem; quem a põe na MEXC é sempre a pessoa.
+const REAL = { par: 'BTCEUR', maximo: 5, minimo: 1 };
 const TROCA = 0.0008;  // comissão da MEXC no par EUR/USDT (ver mercado.py)
 const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
 const RISCO_DIA = 0.01;  // da banca, se o dia correr contra ti o movimento típico
@@ -176,6 +178,23 @@ export function periodico(fechos, montante, semanas, custo, passo = 7) {  // pas
 
 // ---------- dados ----------
 
+// O que falta comprar ou vender para ter `alvo` euros, tendo `tem`. Diferenças até `margem` não valem a comissão; abaixo de `minimo` a ordem não passa.
+export function ajuste(alvo, tem, margem, minimo) {
+  const falta = alvo - tem;
+  if ((alvo > 0 || !tem) && Math.abs(falta) <= margem) return null;
+  if (falta > 0) return falta >= minimo ? { acao: 'comprar', montante: falta } : null;
+  if (alvo < minimo) return { acao: 'vender', tudo: true, montante: tem };
+  return -falta >= minimo ? { acao: 'vender', montante: -falta } : null;
+}
+// A ordem que a leitura diária pede para o dinheiro real, pelo que a pessoa registou no Plano. null sem leitura fresca ou sem preço.
+function ordemReal(b, c, vivos) {
+  const m = !b?.velha && b?.mercados.find(x => x.par === REAL.par && x.analise.tendencia && !x.velho), l = m && livros(b, [REAL.par], vivos).p[REAL.par];
+  if (!l?.bid) return null;
+  const t = m.analise.tendencia, tens = (c.abertas[REAL.par]?.quantidade || 0) * l.bid, alvo = t.peso * REAL.maximo;
+  return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), nome: m.nome || m.base, maximo: REAL.maximo, alvo, tens, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo };
+}
+const textoReal = o => `Leitura diária de ${o.nome}, dinheiro real (máximo ${eur(o.maximo, 0)}): ` + (o.acao === 'comprar' ? `comprar ${eur(o.montante, 2)} e marcar a venda automática (SL) em ${eur(o.sl, 0)}.`
+  : o.tudo ? 'vender tudo.' : `vender cerca de ${eur(o.montante, 2)}.`) + ' A ordem é tua: a app não a envia. Vê os passos em Trading.';
 // Análise publicada pelo sync.py: 'base', 'noticias', 'oportunidades' e 'fechos:PAR' ([[dia, fecho], ...]).
 async function analise(env, ...chaves) {
   const r = await env.DB.prepare(`select chave, valor from cripto_analise where chave in (${chaves.map(() => '?').join(',') || 'null'})`).bind(...chaves).all();
@@ -302,7 +321,7 @@ export async function hoje(env, dono, vivos) {
   const perda = perdaAceite(lim, c);
   return { banca: { atual: banca, inicial: lim.capital_inicial, investido: c.investido, disponivel: p.capital.disponivel, serie }, limites: lim, perdas_mes: c.perdas_mes,
            operacoes_7d: c.operacoes_7d, criterios: crit, perda_aceite: perda, risco_pct: banca > 0 ? perda / banca : 0, contexto: b?.contexto || {}, atualizado: b?.gerado || null, precos_de: L.de,
-           alertas: alertas(p, b, nov), noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
+           alertas: [...alertas(p, b, nov), ...(o => o?.acao ? [{ chave: `real:${o.acao}:${o.dia}`, nivel: 'media', texto: textoReal(o) }] : [])(ordemReal(b, c, vivos))], noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
            sinais: sinaisTrading(b, lim, c).lista.filter(s => s.compensa && s.montante && !pausa.length), bloqueios: pausa, primeira_vez: !e.todas.length };
 }
 
@@ -336,14 +355,14 @@ const contaMinutos = t => ({ nome: 'Leitura em 15 minutos', minutos: true, banca
   dentro: Object.entries(t.contas).filter(([, c]) => c.parte > 0).map(([par, c]) => ({ par, base: sigla(par), valor: r2(c.parte * c.valor) })),
   fechadas: t.ops.slice(-10).toReversed().map(o => ({ data: lisboa(o.fechou), base: sigla(o.par), resultado: r2(o.resultado) })) });
 // Leitura do gráfico de um ativo, com as últimas 180 velas: por dia (tendencia.py) ou em minutos (minutos.py).
-async function leitura(env, par, escala = '1d') {
+async function leitura(env, par, escala = '1d', dono, vivos) {
   validarPar(par);
   if (!['1d', '1h', '15m', '5m'].includes(escala)) mau('Não conheço essa escala.');
   const { base: b, ...f } = await analise(env, 'base', (escala === '1d' ? 'fechos:' : 'min:') + par), m = b?.mercados.find(x => x.par === par && x.analise.tendencia && !x.velho);
   if (!m || b.velha) mau('Sem leitura para este ativo agora.', 503);
   const quem = { par, escala, base: m.base, nome: m.nome, classe: m.classe || 'cripto', mexc: m.mexc };
   if (escala !== '1d') return { ...quem, ...(f['min:' + par]?.[escala] || mau('Ainda sem velas de minutos para este gráfico. Tenta daqui a 10 minutos.', 503)), dia_forca: m.analise.tendencia.forca };
-  return { ...quem, ...m.analise.tendencia, serie: (f['fechos:' + par] || []).filter(x => x[0] <= m.analise.tendencia.dia).slice(-180) };
+  return { ...quem, ...m.analise.tendencia, ...(par === REAL.par ? { real: ordemReal(b, (await ler(env, dono)).c, vivos) } : {}), serie: (f['fechos:' + par] || []).filter(x => x[0] <= m.analise.tendencia.dia).slice(-180) };
 }
 async function trading(env, dono, vivos) {
   const { base: b, robo: ronda, tct, robo_min } = await analise(env, 'base', 'robo', 'tct', 'robo_min'), e = await ler(env, dono);
@@ -388,12 +407,12 @@ export async function robo(env, vivos, agora = Date.now()) {
       for (const m of ms) {
         e = await ler(env, r.dono);
         const { peso, dia, forca, prazos } = m.analise.tendencia, quota = (e.lim.capital_inicial + e.c.realizado - e.c.investido + soma(Object.keys(e.c.abertas).map(valor))) / r.leitura.length;
-        const tem = valor(m.par), falta = peso * quota - tem, livre = e.lim.capital_inicial + e.c.realizado - e.c.investido;
-        if (e.decs.some(d => d.par === m.par && d.data.slice(0, 10) > dia) || (peso > 0 || !tem) && Math.abs(falta) <= 0.1 * quota) continue;
+        const tem = valor(m.par), livre = e.lim.capital_inicial + e.c.realizado - e.c.investido;
+        const o = !e.decs.some(d => d.par === m.par && d.data.slice(0, 10) > dia) && ajuste(peso * quota, tem, 0.1 * quota, e.lim.minimo_ordem);
+        if (!o) continue;
         const porque = `${forca} de ${prazos} prazos em subida.`;
-        if (falta > 0) { const montante = Math.floor(Math.min(falta, livre) * 100) / 100; if (montante >= e.lim.minimo_ordem) await negociar(m, { acao: 'comprar', montante, stop: false }, porque); }
-        else if (peso * quota < e.lim.minimo_ordem) await negociar(m, { acao: 'vender' }, porque);
-        else if (-falta >= e.lim.minimo_ordem) await negociar(m, { acao: 'vender', quantidade: e.c.abertas[m.par].quantidade * -falta / tem }, porque);
+        if (o.acao === 'comprar') { const montante = Math.floor(Math.min(o.montante, livre) * 100) / 100; if (montante >= e.lim.minimo_ordem) await negociar(m, { acao: 'comprar', montante, stop: false }, porque); }
+        else await negociar(m, o.tudo ? { acao: 'vender' } : { acao: 'vender', quantidade: e.c.abertas[m.par].quantidade * o.montante / tem }, porque);
       }
       continue;
     }
@@ -627,10 +646,10 @@ export async function handle(request, env) {
     if (chave) await new Promise(r => setTimeout(r, 800));  // adivinhar palavras-passe fica impraticável
     return json(401, { erro: chave ? 'Palavra-passe errada. É a mesma do Bigodds.' : 'Entra com a tua palavra-passe.' });
   }
-  const vivos = /^(hoje|plano|simular|trading|treino)$/.test(rota) ? await precosMexc().catch(() => ({})) : {};  // sem eles a app usa os da última análise e avisa
+  const vivos = /^(hoje|plano|simular|trading|treino|leitura)$/.test(rota) ? await precosMexc().catch(() => ({})) : {};  // sem eles a app usa os da última análise e avisa
   try {
     if (request.method === 'GET') switch (rota) {
-      case 'leitura': return json(200, await leitura(env, String(url.searchParams.get('par') || ''), url.searchParams.get('escala') || undefined));
+      case 'leitura': return json(200, await leitura(env, String(url.searchParams.get('par') || ''), url.searchParams.get('escala') || undefined, dono, vivos));
       case 'trading': return json(200, await trading(env, dono, vivos));
       case 'hoje': return json(200, await hoje(env, dono, vivos));
       case 'plano': return json(200, await estadoPlano(env, dono, (await analise(env, 'base')).base, await ler(env, dono), vivos));

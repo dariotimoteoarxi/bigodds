@@ -297,6 +297,9 @@ const mostrarLeitura = () => carregar('#ler-corpo', async el => {
   el.innerHTML = `<div class="veredicto espaco">${x.mudou < 0 && !x.forca ? 'Sair' : titulo}</div><p>${forca} ${x.forca} de ${x.prazos} prazos estão em subida, no fecho de ${quando(x.dia)} (${preco(x.fecho)}).</p>
     ${cuidado ? `<p class="aviso">${cuidado}</p>` : ''}${diario ? '' : `<p class="muted">No gráfico de um dia: ${x.dia_forca ? `${x.dia_forca} de ${x.prazos} prazos em subida.` : 'sem subida. Entrar aqui é ir contra a tendência maior.'}</p>`}
     <div id="ler-graf"></div>
+    ${x.real ? `<div class="resultado-sim"><strong>Com dinheiro real, no máximo ${eur(x.real.maximo, 0)}</strong>
+      <p>${x.real.acao === 'comprar' ? `A regra pede: comprar ${eur(x.real.montante, 2)} e marcar a venda automática (SL) em ${preco(x.real.sl)}.` : x.real.acao ? `A regra pede: vender ${x.real.tudo ? 'tudo' : 'cerca de ' + eur(x.real.montante, 2)}.` : 'Nada a fazer agora.'} Tens ${eur(x.real.tens, 2)} registados em Plano e a regra pede ${eur(x.real.alvo, 2)}.</p>
+      <p class="muted">A ordem é sempre posta por ti na MEXC: a app não a envia. ${x.real.acao === 'comprar' ? `Vê os passos em Analisar, com ${eur(x.real.montante, 2)}, e regista a compra em Plano. ` : x.real.acao ? 'Depois regista a venda em Plano. ' : ''}Diferenças abaixo de 1 € não contam: a MEXC não aceita ordens mais pequenas.</p></div>` : ''}
     <dl class="num">${x.entrar ? `<dt>${x.forca ? 'Reforça' : 'Entra'} se fechar acima de</dt><dd>${preco(x.entrar)} (${pct(x.entrar / x.fecho - 1)})</dd>` : ''}${x.sair ? `<dt>Começa a sair se fechar abaixo de</dt><dd>${preco(x.sair)} (${pct(x.sair / x.fecho - 1)})</dd><dt>Sai de tudo abaixo de</dt><dd>${preco(x.sair_tudo)} (${pct(x.sair_tudo / x.fecho - 1)})</dd>` : ''}
       <dt>Parte do dinheiro que a regra põe</dt><dd>${pct(x.peso, 0).replace('+', '')}</dd></dl>
     ${x.sinais.length ? `<details><summary>Últimas entradas e saídas</summary><dl class="num">${x.sinais.toReversed().map(s => `<dt>${quando(s.dia)}</dt><dd>${s.para ? 'Entrou' : 'Saiu'}${onde.has(s.dia) ? ' a ' + preco(x.serie[onde.get(s.dia)][1]) : ''}</dd>`).join('')}</dl></details>` : ''}
@@ -332,6 +335,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
       <ol><li><strong>A fingir (${passou ? 'feita' : 'estás aqui'}).</strong> Dinheiro real: 0 €. O robô da cripto tem de chegar a 90 dias, 30 vendas e resultado positivo. ${C ? `Vai em ${dias} dias, ${C.desempenho.vendas} vendas e ${eur(C.banca - C.inicial)}.` : 'Ainda não começou.'} Entretanto, pratica tu na conta de treino.</li>
         <li><strong>Pouco dinheiro.</strong> No máximo 10 € reais ao todo, com a venda automática marcada na própria ordem. Também até 30 vendas.</li>
         <li><strong>Mais um pouco.</strong> Até 30 €, só se a etapa 2 acabar com ganho.</li></ol>
+      <p>A 18/12/2026 decidiste um limite mais baixo para a primeira vez: 5 € reais, só na leitura diária do Bitcoin. A ordem que a regra pede está em «Leitura do gráfico».</p>
       <p><strong>Quando parar:</strong> se perderes 5 € reais no total, paras e voltas à etapa 1. Nenhuma regra evita todas as perdas, mas esta impede que uma perda pequena passe a grande.</p></article>
     ${Object.keys(d.dia).length ? `<h2>O melhor do dia para trading</h2>
     <p>É o ativo que mais se mexe para o custo que tem. Diz <strong>onde</strong> há movimento, não diz se vai subir ou descer.</p>

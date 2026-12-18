@@ -208,6 +208,18 @@ assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limi
   muda([L('BTC', 0.1), L('ETH', 0.5)]); assert.deepEqual(await C.robo(env, V, meio), ['vender BTCEUR', 'comprar ETHEUR']); perto((await tem()).BTCEUR, 1.25, 0.05);
   muda([L('BTC', 0), L('ETH', 0.5)]); assert.deepEqual(await C.robo(env, V, meio), []);  // uma decisão por dia
   ontem(); assert.deepEqual(await C.robo(env, V, meio), ['vender BTCEUR']); assert.deepEqual(Object.keys(await tem()), ['ETHEUR']); }
+// Dinheiro real: no máximo 5 €, só na leitura diária do Bitcoin; avisa uma vez por dia e deixa de avisar quando a ordem é registada
+{ assert.equal(C.ajuste(0, 0, 1, 1), null); assert.equal(C.ajuste(0.8, 0, 1, 1), null); assert.deepEqual(C.ajuste(2.5, 0, 1, 1), { acao: 'comprar', montante: 2.5 }); assert.equal(C.ajuste(2.5, 2, 1, 1), null);
+  assert.deepEqual(C.ajuste(1.5, 4, 1, 1), { acao: 'vender', montante: 2.5 }); assert.deepEqual(C.ajuste(0, 0.4, 1, 1), { acao: 'vender', tudo: true, montante: 0.4 }); assert.equal(C.ajuste(0.5, 0.9, 1, 1), null);
+  const L = (peso, x = {}) => moeda('BTC', { analise: { ...analise, tendencia: { dia: dd(1), fecho: 10, forca: peso ? 5 : 0, prazos: 9, peso, entrar: 11, sair: 9, sair_tudo: peso ? 8 : null, mudou: 0, sinais: [], ...x } } });
+  const real = async () => (await call('hoje')).j.alertas.filter(a => a.chave.startsWith('real:'));
+  env = falsa({ ...DADOS, base: { ...BASE, mercados: [L(0.5), moeda('ETH', { analise: { ...analise, tendencia: L(1).analise.tendencia } })] } }); vivos = { BTCEUR: [10, 10], ETHEUR: [10, 10] };
+  let a = await real(); assert.equal(a.length, 1); assert.equal(a[0].chave, `real:comprar:${dd(1)}`); assert.match(a[0].texto, /BTC.*comprar 2,50 €.*\(SL\) em 8 €.*não a envia/);
+  let x = (await call('leitura?par=BTCEUR')).j.real; assert.equal(x.acao, 'comprar'); perto(x.montante, 2.5); assert.equal((await call('leitura?par=ETHEUR')).j.real, undefined);
+  assert.equal((await call('decisoes', compra({ par: 'BTCEUR', preco: '10', quantidade: '0,25', stop: '8' }))).s, 200); assert.equal((await real()).length, 0);
+  x = (await call('leitura?par=BTCEUR')).j.real; assert.equal(x.acao, undefined); perto(x.tens, 2.5);
+  muda([L(0)]); a = await real(); assert.match(a[0].texto, /vender tudo/); assert.equal(a[0].chave, `real:vender:${dd(1)}`);
+  muda([L(0.5, {}), ]); env.DB.s.prepare("update cripto_analise set valor=json_set(valor,'$.gerado','2026-01-01T00:00:00Z') where chave='base'").run(); assert.equal((await real()).length, 0); }  // análise parada: não manda ordens
 // Leitura em minutos: vem do que o minutos.py gravou, e o robô dela aparece com os custos à parte
 { const v = { dia: meio, fecho: 10, forca: 2, prazos: 9, peso: 0.2, entrar: 11, sair: 9, sair_tudo: 8, mudou: 0, sinais: [], serie: [[meio, 10]] }, btc = moeda('BTC', { analise: { ...analise, tendencia: { ...v, dia: dd(1), forca: 0 } } });
   env = falsa({ ...DADOS, base: { ...BASE, mercados: [btc] }, robo: { desde: dd(1), visto: agora }, 'min:BTCEUR': { '15m': v }, robo_min: { desde: meio, visto: meio, banca: 49.5, inicial: 50, vendas: 1, ganhas: 0, ordens: 7, custos: 0.2, ops: [{ par: 'SXRV.EUR', abriu: meio, fechou: meio, resultado: -0.3 }], contas: { BTCEUR: { valor: 12, parte: 0.5 }, ETHEUR: { valor: 12, parte: 0 } } } });
