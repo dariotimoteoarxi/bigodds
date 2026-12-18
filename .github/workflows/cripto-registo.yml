@@ -1,0 +1,29 @@
+# Grava um registo na Crypto Mentor a pedido do dono, sem palavra-passe. Só corre à mão; os valores vêm do segredo CRIPTO_REGISTO.
+name: Crypto Mentor, registo
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: registo-cripto }
+jobs:
+  registar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Limpar os segredos (espaços ou linhas a mais ao colar)
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          t=$(printf '%s' "$T" | tr -d '[:space:]')
+          a=$(printf '%s' "$A" | LC_ALL=C tr -cd '0-9A-Za-z' | grep -oiE '[0-9a-f]{32}' | head -1 | tr 'A-F' 'a-f')
+          test -n "$t" && test -n "$a" || { echo "Faltam os segredos da Cloudflare"; exit 1; }
+          echo "::add-mask::$t"; echo "::add-mask::$a"
+          echo "CLOUDFLARE_API_TOKEN=$t" >> "$GITHUB_ENV"
+          echo "CLOUDFLARE_ACCOUNT_ID=$a" >> "$GITHUB_ENV"
+      - name: Registar
+        env:
+          CRIPTO_REGISTO: ${{ secrets.CRIPTO_REGISTO }}
+        run: node cripto/registo.mjs

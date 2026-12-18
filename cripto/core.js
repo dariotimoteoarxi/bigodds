@@ -553,7 +553,7 @@ async function simular(env, dono, q, vivos) {
 const VERSAO = '(select count(*) + coalesce(sum(anulada), 0) from cripto_decisoes where dono=?) = ?';
 const gravado = r => { if (!(r.meta?.changes ?? r.changes)) mau('Houve outro registo ao mesmo tempo: atualiza e confirma antes de repetir.', 409); };
 
-async function registar(env, dono, d) {
+export async function registar(env, dono, d) {
   const { tipo } = d, par = String(d.par ?? '').trim().toUpperCase().replace('/', ''), porque = String(d.justificacao ?? '').trim().slice(0, 2000);
   if (!['compra', 'venda', 'nao_operar'].includes(tipo)) mau('Diz se compraste, vendeste ou decidiste não operar.');
   validarPar(par);
