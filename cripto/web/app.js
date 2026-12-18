@@ -365,7 +365,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
       <ol><li><strong>A fingir (${passou ? 'feita' : 'estás aqui'}).</strong> Dinheiro real: 0 €. O robô da cripto tem de chegar a 90 dias, 30 vendas e resultado positivo. ${C ? `Vai em ${dias} dias, ${C.desempenho.vendas} vendas e ${eur(C.banca - C.inicial)}.` : 'Ainda não começou.'} Entretanto, pratica tu na conta de treino.</li>
         <li><strong>Pouco dinheiro.</strong> No máximo 10 € reais ao todo, com a venda automática marcada na própria ordem. Também até 30 vendas.</li>
         <li><strong>Mais um pouco.</strong> Até 30 €, só se a etapa 2 acabar com ganho.</li></ol>
-      <p>A 18/12/2026 decidiste um limite mais baixo para a primeira vez: 5 € reais, na leitura diária de 8 moedas. A ordem que a regra pede está no separador Hoje.</p>
+      <p>A 18/12/2026 decidiste começar já a etapa 2, antes de a etapa 1 acabar: 10 € reais no máximo, na leitura diária de 8 moedas. As ordens estão no separador Hoje.</p>
       <p><strong>Quando parar:</strong> se perderes 5 € reais no total, paras e voltas à etapa 1. Nenhuma regra evita todas as perdas, mas esta impede que uma perda pequena passe a grande.</p></article>
     ${Object.keys(d.dia).length ? `<h2>O melhor do dia para trading</h2>
     <p>É o ativo que mais se mexe para o custo que tem. Diz <strong>onde</strong> há movimento, não diz se vai subir ou descer.</p>

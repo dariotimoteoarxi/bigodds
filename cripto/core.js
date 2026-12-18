@@ -35,8 +35,8 @@ const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes
 // Arriscam 0,5 % da banca por operação (pedido a 17/12/2026). As compras ficam perto de 1 €, o mínimo da MEXC: com dinheiro real, uma posição
 // que caísse abaixo disso podia não se conseguir vender.
 const LIM_ROBO = { ...LIMITES, perda_max_por_operacao: LIMITES.capital_inicial * 0.005, minimo_ordem: 1, max_operacoes_semana: 10, comissao_bolsa_eur: 0.005 };
-// Dinheiro real (pedido a 18/12/2026): no máximo 5 € ao todo, na leitura diária das 8 moedas que entraram no teste. A app diz as ordens; quem as põe na MEXC é sempre a pessoa.
-const REAL = { pares: ['BTCEUR', 'ETHEUR', 'XRPEUR', 'SOLEUR', 'BNBEUR', 'ADAEUR', 'LTCEUR', 'TRXEUR'], maximo: 5, minimo: 1 };
+// Dinheiro real (pedido a 18/12/2026; começou em 5 € e ele subiu para 10 € no mesmo dia): no máximo 10 € ao todo, na leitura diária das 8 moedas que entraram no teste. A app diz as ordens; quem as põe na MEXC é sempre a pessoa.
+const REAL = { pares: ['BTCEUR', 'ETHEUR', 'XRPEUR', 'SOLEUR', 'BNBEUR', 'ADAEUR', 'LTCEUR', 'TRXEUR'], maximo: 10, minimo: 1 };
 const TROCA = 0.0008;  // comissão da MEXC no par EUR/USDT (ver mercado.py)
 const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
 const RISCO_DIA = 0.01;  // da banca, se o dia correr contra ti o movimento típico
