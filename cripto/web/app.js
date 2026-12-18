@@ -51,12 +51,12 @@ function rotularTabelas() {
   });
 }
 
-const VISTAS = {hoje: () => carregarHoje(), mercado: () => carregarMercado(), oportunidades: () => carregarOport(), trading: () => carregarTrading(), plano: () => carregarPlano(), registar: () => prepararRegisto(), aprender: () => carregarLicoes()};
+const VISTAS = {mais: () => {}, hoje: () => carregarHoje(), mercado: () => carregarMercado(), oportunidades: () => carregarOport(), trading: () => carregarTrading(), plano: () => carregarPlano(), registar: () => prepararRegisto(), aprender: () => carregarLicoes()};
 function mostrar(vista, empurrar = true) {
   if (!VISTAS[vista]) vista = 'hoje';
   document.querySelectorAll('.vista').forEach(s => s.hidden = s.id !== vista);
   document.querySelectorAll('nav button').forEach(b => {
-    const ativo = b.dataset.vista === (vista === 'registar' ? 'plano' : vista);
+    const ativo = b.dataset.vista === (vista === 'hoje' ? 'hoje' : 'mais');
     b.classList.toggle('ativo', ativo);
     ativo ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   });
@@ -146,8 +146,8 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
     : ['Esperar', `Na cripto, hoje nenhuma moeda passa nas regras.${K.mercado_a_subir ? '' : ' O mercado da cripto está em queda.'} Não comprar também protege o teu dinheiro.`];
   const s = h.contexto.sentimento;
   // O essencial primeiro, em palavras simples (pedido a 18/12/2026); tudo o resto fica fechado em «Ver tudo o resto».
-  const R = h.real, A = h.alertas.filter(a => !a.chave?.startsWith('real:')), moeda = o => NOMES[o.base] || o.base;
-  const tens = (R?.lista || []).filter(o => o.tens >= 0.01), fora = (R?.lista || []).filter(o => o.tens < 0.01 && !o.acao), posto = tens.reduce((a, o) => a + o.tens, 0), ganho = tens.reduce((a, o) => a + o.tens - o.custo, 0), quanto = v => Math.abs(v) < 0.005 ? 'menos de 1 cêntimo' : eur(Math.abs(v), 2);
+  const R = h.real, A = h.alertas.filter(a => !a.chave?.startsWith('real:') && !(h.real?.lista || []).some(o => a.chave === 'perto:' + o.base)), moeda = o => NOMES[o.base] || o.base;
+  const tens = (R?.lista || []).filter(o => o.tens >= 0.01), fora = (R?.lista || []).filter(o => o.tens < 0.01 && !o.acao), ganho = tens.reduce((a, o) => a + o.tens - o.custo, 0);
   const falta = o => o.entrar ? o.entrar / o.preco - 1 : 0, C = R?.cambio, naMexc = o => C ? `${o.base}/${R.moeda}` : o.mexc.replace(/(EUR|USDT)$/, '/$1'), val = v => C ? `${num(v * C, 2)} ${R.moeda}` : eur(v, 2), pr = v => C ? `${num(v * C, v * C < 1 ? 4 : 2)} ${R.moeda}` : preco(v);
   // O botão leva o formulário já preenchido em euros; a pessoa só acerta a quantidade e o preço pelos da MEXC.
   const virg = v => String(Number(v.toPrecision(4))).replace('.', ','), compra = o => o.acao === 'comprar';
@@ -168,18 +168,21 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
   const TESTES = {'Leitura do gráfico': 'A regra do teu dinheiro real', 'Leitura em 15 minutos': 'A mesma regra, de 15 em 15 minutos', 'Cripto': 'Outra regra, em várias moedas', 'Nasdaq': 'Bolsa americana, uma decisão por mês', 'Nasdaq TCT': 'A regra do curso TCT'};
   const robos = (T?.robos || []).toSorted((a, b) => (b.nome === 'Leitura do gráfico') - (a.nome === 'Leitura do gráfico'));
   el.innerHTML = `
-    <article class="cartao escuro"><div class="r">Ordens de hoje, dinheiro real</div>
-      ${!R ? '<div class="veredicto">Sem dados agora</div><p>Não consegui ler os preços. Não faças nada e volta daqui a pouco.</p>'
+    <article class="cartao escuro"><div class="r">O que fazer agora</div>
+      ${!R ? '<div class="veredicto">Nada</div><p>Não consegui ler os preços. Volta daqui a pouco.</p>'
         : R.ordens.length ? `${R.ordens.map(ordem).join('')}`
-        : `<div class="veredicto">Nenhuma. ${tens.length ? 'Manter.' : 'Ficar parado.'}</div><p>${tens.length ? 'O que tens continua a subir e nada novo começou.' : 'Nenhuma das 8 moedas sobe o suficiente para entrar. Recebes um aviso no telemóvel quando houver ordem.'}</p>`}
-      ${R ? `<p class="r">Quem põe a ordem na MEXC és sempre tu. A cripto negoceia 24 horas, todos os dias. A regra decide uma vez por dia, com o preço da meia-noite.</p>` : ''}</article>
+        : `<div class="veredicto">Nada</div><p>${tens.length ? `Fica com ${tens.map(moeda).join(' e ')} como está.` : 'Não há nada para comprar hoje.'} Quando houver alguma coisa a fazer, recebes um aviso no telemóvel e os passos aparecem aqui.</p>`}</article>
     ${A.length ? `<article class="cartao alertas"><h3>Precisa da tua atenção</h3><ul>${A.map(a => `<li><span class="estado ${a.nivel === 'alta' ? 'evitar' : 'atencao'}">${a.nivel === 'alta' ? 'Urgente' : 'Aviso'}</span> ${esc(a.texto)}</li>`).join('')}</ul></article>` : ''}
-    ${R ? `<article class="cartao espaco"><h3>A tua carteira</h3>
-      <dl class="num"><dt>Limite que escolheste</dt><dd>${eur(R.maximo, 2)}</dd><dt>Em moedas</dt><dd>${eur(posto, 2)}</dd><dt>Parado</dt><dd>${eur(Math.max(0, R.maximo - posto), 2)}</dd>${tens.length ? `<dt>${ganho >= 0 ? 'Estás a ganhar' : 'Estás a perder'}</dt><dd class="${cls(ganho)}">${quanto(ganho)}</dd>` : ''}${Math.abs(R.realizado) >= 0.005 ? `<dt>${R.realizado >= 0 ? 'Já ganho em vendas' : 'Já perdido em vendas'}</dt><dd class="${cls(R.realizado)}">${eur(Math.abs(R.realizado), 2)}</dd>` : ''}</dl>
-      ${tens.length ? `<ul>${tens.map(o => `<li><strong>${esc(moeda(o))}: ${eur(o.tens, 2)}.</strong> <span class="${cls(o.tens - o.custo)}">${o.tens >= o.custo ? 'Ganha' : 'Perde'} ${quanto(o.tens - o.custo)} (${pct(o.tens / o.custo - 1)}) desde a compra.</span> ${o.sl ? `Sai de tudo se o dia fechar abaixo de ${preco(o.sl)} (${pct(o.sl / o.preco - 1)}).${C ? ` Na MEXC, o SL fica em ${pr(o.sl)}.` : ''}` : 'A regra já manda sair.'}</li>`).join('')}</ul>` : '<p class="muted">Ainda não tens nenhuma moeda registada.</p>'}</article>
+    ${R ? `<article class="cartao tinto espaco"><div class="r">O teu dinheiro</div>
+      ${tens.length ? `<div class="veredicto ${cls(ganho)}">${Math.abs(ganho) < 0.005 ? 'Nem ganhas nem perdes' : (ganho > 0 ? 'Estás a ganhar ' : 'Estás a perder ') + eur(Math.abs(ganho), 2)}</div>
+        ${tens.map(o => `<p>Tens ${eur(o.tens, 2)} em ${esc(moeda(o))}.${o.sl ? ` Se cair ${num(100 * (1 - o.sl / o.preco), 0)} %, a MEXC vende sozinha e perdes cerca de ${eur(Math.max(0, o.custo - o.tens * o.sl / o.preco), 2)}.` : ''}</p>`).join('')}`
+        : '<div class="veredicto">Ainda não compraste nada</div>'}
+      <p class="muted">Decidiste arriscar no máximo ${eur(R.maximo, 0)}. O resto do teu dinheiro na MEXC está parado: não sobe nem desce.</p>
+      ${R.realizado ? `<p>Em vendas já feitas: ${R.realizado > 0 ? 'ganhaste' : 'perdeste'} ${eur(Math.abs(R.realizado), 2)}.</p>` : ''}</article>` : ''}
+    <details class="grupo espaco"><summary>Ver mais: outras moedas, fundos e testes</summary>
     ${fora.length ? `<article class="cartao espaco"><h3>Não entram hoje</h3><p>${fora.map(o => esc(moeda(o))).join(', ')}. Não sobem o suficiente.</p>
       <details class="grupo"><summary>A que preço entra cada uma</summary><ul>${fora.filter(o => o.forca).map(o => `<li><strong>${esc(moeda(o))}:</strong> já sobe, mas a regra só punha ${eur(o.pedia, 2)} e a MEXC não aceita menos de 1 €.</li>`).join('')}
-        ${fora.filter(o => !o.forca).toSorted((a, b) => falta(a) - falta(b)).map(o => `<li><strong>${esc(moeda(o))}:</strong> entra se o dia fechar acima de ${preco(o.entrar)} (falta ${pct(falta(o)).replace('+', '')}).</li>`).join('')}</ul></details></article>` : ''}` : ''}
+        ${fora.filter(o => !o.forca).toSorted((a, b) => falta(a) - falta(b)).map(o => `<li><strong>${esc(moeda(o))}:</strong> entra se o dia fechar acima de ${preco(o.entrar)} (falta ${pct(falta(o)).replace('+', '')}).</li>`).join('')}</ul></details></article>` : ''}
     ${tokens.length ? `<article class="cartao espaco"><h3>Fundos na MEXC: a regra não dá ordens</h3>
       <p>Testei a regra de entrar e sair nestes fundos, em 20 a 32 anos. <strong>Rendeu menos do que comprar e guardar</strong>, e com o custo destes tokens quase nada. Por isso aqui não há «entra» nem «sai».</p>
       <ul>${tokens.map(o => `<li><strong>${esc(o.nome)}:</strong> a regra deu ${sinal(o.cara)} por ano; guardar deu ${sinal(o.guardar)} por ano.</li>`).join('')}</ul>
@@ -188,10 +191,9 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
         <ul>${tokens.map(o => `<li><strong>${esc(o.nome)}:</strong> na MEXC é ${esc(o.par)}, em Spot.${o.custo == null ? '' : ` Entrar e sair custa agora ${num(o.custo * 100, 1)} %.`}</li>`).join('')}</ul>
         <p>São tokens: uma empresa (Ondo) diz ter o fundo verdadeiro por trás. Negoceiam em USDT; tu tens USDC, que é preciso trocar primeiro. A bolsa americana está ${bolsaAberta ? 'aberta' : 'fechada'} agora (14h30 às 21h de Lisboa); com ela fechada, comprar costuma custar mais.</p>
         <p class="muted">A decisão de ter ou não um fundo é tua: a app não a toma.</p></details></article>` : ''}
-    ${robos.length ? `<article class="cartao tinto espaco"><h3>Testes com dinheiro a fingir</h3><p>Vários robôs experimentam regras diferentes, cada um com 50 € a fingir. Não é dinheiro teu. Servem para ver se as regras ganham antes de arriscares mais.</p>
+    ${robos.length ? `<article class="cartao espaco"><h3>Testes com dinheiro a fingir</h3><p>Vários robôs experimentam regras diferentes, cada um com 50 € a fingir. Não é dinheiro teu. Servem para ver se as regras ganham antes de arriscares mais.</p>
       <dl class="num">${robos.map(r => { const g = r.banca - r.inicial; return `<dt>${esc(TESTES[r.nome] || r.nome)}</dt><dd class="${cls(g)}">${Math.abs(g) < 0.005 ? 'sem alteração' : (g > 0 ? 'ganha ' : 'perde ') + eur(Math.abs(g), 2)}</dd>`; }).join('')}</dl>
       <p><button class="ligacao" data-ir="trading">Ver os testes ao pormenor</button></p></article>` : ''}
-    <details class="grupo espaco"><summary>Ver tudo o resto</summary>
     <div class="topo-hoje">
       <article class="cartao"><div class="r">A tua banca, pelo que registaste</div><div class="grande">${eur(B.atual)}</div>
         <div>${dif >= 0.005 ? 'Ganho' : dif <= -0.005 ? 'Perda' : 'Sem alteração'} ${Math.abs(dif) >= 0.005 ? `de ${eur(Math.abs(dif))} (${pct(dif / B.inicial)})` : ''} desde os ${eur(B.inicial)} iniciais</div>

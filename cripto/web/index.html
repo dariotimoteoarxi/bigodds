@@ -20,11 +20,7 @@
   </div>
   <nav aria-label="Principal">
     <button data-vista="hoje">Hoje</button>
-    <button data-vista="mercado">Mercado</button>
-    <button data-vista="oportunidades"><span class="longo">Oportunidades para analisar</span><span class="curto">Analisar</span></button>
-    <button data-vista="trading">Trading</button>
-    <button data-vista="plano"><span class="longo">O meu plano de investimento</span><span class="curto">Plano</span></button>
-    <button data-vista="aprender">Aprender</button>
+    <button data-vista="mais">Mais</button>
   </nav>
 </header>
 
@@ -81,6 +77,18 @@
     <h2>Histórico de decisões</h2>
     <div id="historico"></div>
     <p class="acoes"><button class="secundario" data-ficheiro="irs.csv">Exportar vendas para o IRS</button> <button class="secundario" data-ficheiro="diario.csv">Exportar diário</button></p>
+  </section>
+
+  <section id="mais" class="vista" hidden>
+    <h2>Mais</h2>
+    <p class="muted">Não precisas de nada disto para o dia a dia. O essencial está em Hoje.</p>
+    <article class="cartao formulario">
+      <p><button class="secundario" data-ir="plano">Os meus registos</button><br><span class="muted">As compras e vendas que registaste, e exportar para o IRS.</span></p>
+      <p><button class="secundario" data-ir="trading">Gráficos e testes a fingir</button><br><span class="muted">O gráfico de cada moeda e os robôs com dinheiro a fingir.</span></p>
+      <p><button class="secundario" data-ir="mercado">Preços e notícias</button></p>
+      <p><button class="secundario" data-ir="oportunidades">Analisar um ativo</button></p>
+      <p><button class="secundario" data-ir="aprender">Aprender</button><br><span class="muted">Lições curtas e o guia de dinheiro e impostos.</span></p>
+    </article>
   </section>
 
   <section id="registar" class="vista" hidden>
