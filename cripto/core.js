@@ -318,10 +318,10 @@ export async function hoje(env, dono, vivos) {
   const series = Object.fromEntries(pares.map(x => [x, Object.fromEntries(f['fechos:' + x] || [])]));
   const serie = evolucao(lim, decs, series, agora.slice(0, 10));
   serie.at(-1).valor = r2(banca);
-  const perda = perdaAceite(lim, c);
+  const perda = perdaAceite(lim, c), real = ordemReal(b, c, vivos);
   return { banca: { atual: banca, inicial: lim.capital_inicial, investido: c.investido, disponivel: p.capital.disponivel, serie }, limites: lim, perdas_mes: c.perdas_mes,
            operacoes_7d: c.operacoes_7d, criterios: crit, perda_aceite: perda, risco_pct: banca > 0 ? perda / banca : 0, contexto: b?.contexto || {}, atualizado: b?.gerado || null, precos_de: L.de,
-           alertas: [...alertas(p, b, nov), ...(o => o?.acao ? [{ chave: `real:${o.acao}:${o.dia}`, nivel: 'media', texto: textoReal(o) }] : [])(ordemReal(b, c, vivos))], noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
+           real, alertas: [...alertas(p, b, nov), ...(real?.acao ? [{ chave: `real:${real.acao}:${real.dia}`, nivel: 'media', texto: textoReal(real) }] : [])], noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
            sinais: sinaisTrading(b, lim, c).lista.filter(s => s.compensa && s.montante && !pausa.length), bloqueios: pausa, primeira_vez: !e.todas.length };
 }
 

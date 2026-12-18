@@ -151,7 +151,8 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
         <div>${dif >= 0.005 ? 'Ganho' : dif <= -0.005 ? 'Perda' : 'Sem alteração'} ${Math.abs(dif) >= 0.005 ? `de ${eur(Math.abs(dif))} (${pct(dif / B.inicial)})` : ''} desde os ${eur(B.inicial)} iniciais</div>
         ${B.serie.length > 1 ? '<div id="graf-banca"></div>' : '<p class="r">A evolução aparece aqui depois do primeiro registo.</p>'}</article>
       <article class="cartao tinto"><div class="r">Compro hoje?</div><div class="veredicto">${esc(titulo)}</div><p>${esc(texto)}</p>
-        ${K ? `<p>${h.sinais.length ? `Trading: ${h.sinais.length} ${h.sinais.length === 1 ? 'sinal' : 'sinais'} de curto prazo.` : 'Trading: sem sinais que compensem com a tua comissão.'} <button class="ligacao" data-ir="trading">Ver trading</button></p>` : ''}
+        ${h.real ? `<p><strong>Os teus ${eur(h.real.maximo, 0)} reais, em Bitcoin:</strong> ${h.real.acao === 'comprar' ? `comprar ${eur(h.real.montante, 2)} na MEXC, com venda automática (SL) em ${preco(h.real.sl)}.` : h.real.acao ? `vender ${h.real.tudo ? 'tudo' : 'cerca de ' + eur(h.real.montante, 2)} na MEXC.` : 'nada a fazer hoje.'} <button class="ligacao" data-ir="trading">Ver o gráfico</button></p>` : ''}
+        ${K && h.sinais.length ? `<p class="muted">Ações e fundos: ${h.sinais.length} ${h.sinais.length === 1 ? 'sinal' : 'sinais'} de curto prazo. Não são para a MEXC. <button class="ligacao" data-ir="trading">Ver trading</button></p>` : ''}
         ${s ? `<p class="muted">Sentimento na cripto: ${esc(s.classe)} (${s.valor} em 100).</p>` : ''}</article>
     </div>
     ${h.alertas.length ? `<article class="cartao alertas"><h3>Precisa da tua atenção</h3><ul>${h.alertas.map(a => `<li><span class="estado ${a.nivel === 'alta' ? 'evitar' : 'atencao'}">${a.nivel === 'alta' ? 'Urgente' : 'Aviso'}</span> ${esc(a.texto)}</li>`).join('')}</ul></article>` : ''}
@@ -305,7 +306,7 @@ const mostrarLeitura = () => carregar('#ler-corpo', async el => {
     ${x.sinais.length ? `<details><summary>Últimas entradas e saídas</summary><dl class="num">${x.sinais.toReversed().map(s => `<dt>${quando(s.dia)}</dt><dd>${s.para ? 'Entrou' : 'Saiu'}${onde.has(s.dia) ? ' a ' + preco(x.serie[onde.get(s.dia)][1]) : ''}</dd>`).join('')}</dl></details>` : ''}
     <details><summary>Como lê o gráfico e o que provou</summary><p>Olha para 9 prazos, de 5 a 360 ${diario ? 'dias' : 'velas'}. Cada prazo entra quando o preço fecha acima do máximo ${diario ? 'desses dias' : 'dessas velas'}. Sai quando fecha abaixo do meio entre o máximo e o mínimo. Esse preço de saída só sobe, nunca desce.</p>
       <p>${prova}</p>
-      ${diario ? '' : `<p>As velas chegam com 5 a 10 minutos de atraso de dia, e até 30 de noite.${tipo === 'etf' ? ' Na bolsa, a fonte atrasa mais 15 a 20.' : ''}</p>`}
+      ${diario ? '' : `<p>As velas chegam com 5 a 10 minutos de atraso.${tipo === 'etf' ? ' Na bolsa, a fonte atrasa mais 15 a 20.' : ''}</p>`}
       <p>Falha quando o preço anda aos altos e baixos: entra e sai várias vezes com pequenas perdas. É uma regra, não um conselho para ti.</p></details>`;
   if (n > 1) grafico($('#ler-graf'), [{nome: 'Preço', classe: 'l1', valores: x.serie.map(s => s[1])}, ...(x.entrar ? [{nome: x.forca ? 'Reforça' : 'Entra', classe: 'entra', valores: nivel(x.entrar)}] : []), ...(x.sair ? [{nome: 'Começa a sair', classe: 'sai', valores: nivel(x.sair)}] : [])],
     x.serie.map(s => quando(s[0])), preco, x.sinais.filter(s => onde.has(s.dia)).map(s => ({i: onde.get(s.dia), v: x.serie[onde.get(s.dia)][1], classe: s.para ? 'entrou' : 'saiu'})));
@@ -379,7 +380,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
         <li><strong>Vende</strong> quando o dia fecha abaixo do preço mais baixo dos 10 dias anteriores, ou logo que o preço desce até ao preço de saída, calculado com as piores semanas desse ativo.</li>
         <li><strong>Quanto põe:</strong> escolhe o valor sozinho, pelo risco e pelo histórico. Quanto mais o ativo costuma cair, menos põe. No máximo ${eur(R.max_por_operacao)} por compra e ${eur(R.exposicao_max)} ao todo, de forma a não perder mais de cerca de ${eur(R.perda_max_por_operacao)} em cada uma (${num(100 * R.perda_max_por_operacao / R.capital_inicial, 1)} % da banca).</li>
         <li><strong>Pára</strong> de comprar se perder ${eur(R.perda_max_mensal)} num mês ou se fizer ${num(R.max_operacoes_semana, 0)} operações em 7 dias.</li>
-        <li>Verifica os preços de 5 em 5 minutos de dia e de 30 em 30 de noite. Só compra moedas com bastante negociação e mais de 200 dias. Não compra memecoins.</li></ul>
+        <li>Verifica os preços de 5 em 5 minutos, dia e noite. Só compra moedas com bastante negociação e mais de 200 dias. Não compra memecoins.</li></ul>
       <h3>Em que se baseia</h3>
       <p>Chama-se seguir a tendência. A versão de 20 e 10 dias é das regras mais antigas e conhecidas do trading. Um <a href="https://papers.ssrn.com/abstract=2089463" target="_blank" rel="noopener">estudo de 2012 com 58 mercados</a> encontrou tendências que duram até um ano, e um <a href="https://abarbon.com/papers/catching-crypto-trends" target="_blank" rel="noopener">estudo de 2025</a> testou uma versão mais elaborada na cripto. Os valores 20, 10 e 200 não foram afinados para dar um bom resultado aqui.</p>
       <h3>Porque pode funcionar</h3>

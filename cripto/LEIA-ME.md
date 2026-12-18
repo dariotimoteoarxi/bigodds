@@ -13,7 +13,7 @@ Vive ao lado do Bigodds: mesma base de dados (tabelas `cripto_*`) e mesmas conta
 - **MEXC** (desde 17/12/2026, porque é lá que está a conta): preços, moedas disponíveis e custos. Usa o par em euros; se não houver,
   o par em USDT com a troca de euros já incluída (`mercado.na_mexc()` e `naMexc()`). Pede sempre todos os pares, para não revelar
   quais tens. Se falhar, a app usa os preços da última análise e avisa. O histórico para as regras vem da Binance, por ser mais longo.
-- **Avisos**: `avisar.mjs` corre em cada execução do `bigodds.yml` (de 5 em 5 min das 10h às 22h UTC, de 30 em 30 no resto) e envia
+- **Avisos**: `avisar.mjs` corre em cada execução do `bigodds.yml` (de 5 em 5 min; fora das 10h–22h UTC em modo `cripto`, em que o Bigodds não corre) e envia
   pelo ntfy.sh. Quem já recebe os avisos do Bigodds recebe-os no mesmo canal. De noite só segue o que é urgente.
 - **Publicar**: qualquer alteração em `cripto/` no ramo `main` corre os testes e publica (`cripto.yml`).
 

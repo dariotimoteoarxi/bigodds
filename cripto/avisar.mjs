@@ -1,4 +1,4 @@
-// Tarefa do GitHub (de 5 em 5 min à hora do Bigodds ao vivo, de 30 em 30 fora dela): envia os avisos de cada pessoa para o telemóvel.
+// Tarefa do GitHub (de 5 em 5 minutos, dia e noite): envia os avisos de cada pessoa para o telemóvel.
 // Usa as mesmas contas da app (core.js). Não escreve nos registos o que enviou nem os canais: o repositório é público.
 import { avisosNovos, feitosRobo, hoje, precosMexc, robo } from './core.js';
 

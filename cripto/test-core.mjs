@@ -214,6 +214,7 @@ assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limi
   const L = (peso, x = {}) => moeda('BTC', { analise: { ...analise, tendencia: { dia: dd(1), fecho: 10, forca: peso ? 5 : 0, prazos: 9, peso, entrar: 11, sair: 9, sair_tudo: peso ? 8 : null, mudou: 0, sinais: [], ...x } } });
   const real = async () => (await call('hoje')).j.alertas.filter(a => a.chave.startsWith('real:'));
   env = falsa({ ...DADOS, base: { ...BASE, mercados: [L(0.5), moeda('ETH', { analise: { ...analise, tendencia: L(1).analise.tendencia } })] } }); vivos = { BTCEUR: [10, 10], ETHEUR: [10, 10] };
+  assert.equal((await call('hoje')).j.real.acao, 'comprar');
   let a = await real(); assert.equal(a.length, 1); assert.equal(a[0].chave, `real:comprar:${dd(1)}`); assert.match(a[0].texto, /BTC.*comprar 2,50 €.*\(SL\) em 8 €.*não a envia/);
   let x = (await call('leitura?par=BTCEUR')).j.real; assert.equal(x.acao, 'comprar'); perto(x.montante, 2.5); assert.equal((await call('leitura?par=ETHEUR')).j.real, undefined);
   assert.equal((await call('decisoes', compra({ par: 'BTCEUR', preco: '10', quantidade: '0,25', stop: '8' }))).s, 200); assert.equal((await real()).length, 0);

@@ -1,4 +1,5 @@
 # Corre o Bigodds: análise completa de 30 em 30 min; placar, avisos e onzes de 5 em 5 min à hora dos jogos (UTC).
+# Fora dessas horas, de 5 em 5 min corre só a Crypto Mentor (modo cripto).
 # Cada execução marca a seguinte (cloud/proxima.py): o horário automático do GitHub não estava a disparar.
 # O horário de hora a hora fica só de reserva, para reiniciar a cadeia se ela parar (a execução mais recente é que continua).
 name: Bigodds
@@ -9,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: 'completo ou aovivo'
+        description: 'completo, aovivo ou cripto (só a Crypto Mentor)'
         default: 'completo'
 permissions:
   contents: write
@@ -53,9 +54,9 @@ jobs:
             exit 0
           fi
           if [ -n "$MODO" ]; then m="$MODO"; else m=completo; fi
-          python3 cloud/sync.py "$m"
+          [ "$m" = cripto ] || python3 cloud/sync.py "$m"
       - name: Crypto Mentor (na análise completa; se falhar, não trava o Bigodds)
-        if: ${{ !cancelled() && inputs.modo != 'aovivo' && github.event.schedule != '17 4 1 * *' }}
+        if: ${{ !cancelled() && inputs.modo != 'aovivo' && inputs.modo != 'cripto' && github.event.schedule != '17 4 1 * *' }}
         continue-on-error: true
         timeout-minutes: 4
         run: python3 cripto/sync.py

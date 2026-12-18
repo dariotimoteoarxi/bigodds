@@ -1,6 +1,6 @@
 """A leitura do gráfico (tendencia.py) em velas de 5 minutos, 15 minutos e 1 hora, e um robô a fingir que a segue em 15 minutos.
 
-Corre em todas as rondas (5 em 5 minutos de dia, 30 em 30 de noite). Só usa velas fechadas; o que o robô registou nunca é reescrito.
+Corre em todas as rondas, de 5 em 5 minutos. Só usa velas fechadas; o que o robô registou nunca é reescrito.
 Testes a 17/12/2026. Cripto, 0,06 % por ordem: 5 min -70 % num ano (4 moedas, todas a perder); 15 min -43 % em 3 anos (8, todas a perder; sem custos
 +24 %); 1 h +7 % em 3 anos (6 de 8 a ganhar, mas -4 % na segunda metade). ETF, 0,05 %: 5 e 15 min perdem nos 10 em 60 dias; 1 h ganha em 3 de 10.
 O robô existe para o utilizador ver isto ao vivo, com os custos à parte. Não envia ordens nem usa a conta de ninguém.
