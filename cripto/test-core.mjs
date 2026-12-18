@@ -214,11 +214,11 @@ assert.deepEqual((await call('plano')).j.sugeridos, (await call('plano')).j.limi
   const L = (peso, x = {}) => moeda('BTC', { analise: { ...analise, tendencia: { dia: dd(1), fecho: 10, forca: peso ? 5 : 0, prazos: 9, peso, entrar: 11, sair: 9, sair_tudo: peso ? 8 : null, mudou: 0, sinais: [], ...x } } });
   const real = async () => (await call('hoje')).j.alertas.filter(a => a.chave.startsWith('real:'));
   env = falsa({ ...DADOS, base: { ...BASE, mercados: [L(0.5), moeda('ETH', { analise: { ...analise, tendencia: L(1).analise.tendencia } })] } }); vivos = { BTCEUR: [10, 10], ETHEUR: [10, 10] };
-  { const r = (await call('hoje')).j.real; assert.deepEqual(r.etf, []); assert.ok(r.lista.every(o => o.preco === 10 && o.entrar === 11)); assert.deepEqual(r.ordens.map(o => o.acao + o.base + o.montante), ['comprarETH10']); assert.deepEqual(r.lista.map(o => [o.base, o.alvo]), [['ETH', 10], ['BTC', 0]]); }  // a mais forte primeiro, até ao máximo
+  { const r = (await call('hoje')).j.real; assert.deepEqual(r.tokens.map(o => [o.par, o.custo]), [['SPYON/USDT', null], ['QQQON/USDT', null], ['IAUON/USDT', null]]); assert.ok(r.lista.every(o => o.preco === 10 && o.entrar === 11)); assert.deepEqual(r.ordens.map(o => o.acao + o.base + o.montante), ['comprarETH10']); assert.deepEqual(r.lista.map(o => [o.base, o.alvo]), [['ETH', 10], ['BTC', 0]]); }  // a mais forte primeiro, até ao máximo
   muda([L(0.5)]);
   let a = await real(); assert.equal(a.length, 1); assert.equal(a[0].chave, `real:comprar:BTC:${dd(1)}`); assert.match(a[0].texto, /^BTC, dinheiro real.*máximo 10 €.*comprar 5,00 €.*\(SL\) em 8,00 €.*não a envia/);
   { const r = (await call('hoje')).j.real; assert.equal(r.cambio, null); assert.equal(r.moeda, 'USDC'); }
-  vivos = { BTCEUR: [10, 10], EURUSDT: [1.1, 1.1], USDCUSDT: [1, 1] }; { const h = (await call('hoje')).j; perto(h.real.cambio, 1.1); assert.match(h.alertas.find(z => z.chave.startsWith('real:')).texto, /BTC \(na MEXC: BTC\/USDC\).*comprar 5,50 USDC.*\(SL\) em 8,80 USDC/); }
+  vivos = { BTCEUR: [10, 10], EURUSDT: [1.1, 1.1], USDCUSDT: [1, 1], SPYONUSDT: [100, 101] }; { const h = (await call('hoje')).j; perto(h.real.cambio, 1.1); perto(h.real.tokens[0].custo, 0.0116); assert.match(h.alertas.find(z => z.chave.startsWith('real:')).texto, /BTC \(na MEXC: BTC\/USDC\).*comprar 5,50 USDC.*\(SL\) em 8,80 USDC/); }
   vivos = { BTCEUR: [10, 10] };
   let x = (await call('leitura?par=BTCEUR')).j.real; assert.equal(x.acao, 'comprar'); perto(x.montante, 5); assert.equal((await call('leitura?par=ICPEUR')).s, 503);
   assert.equal((await call('decisoes', compra({ par: 'BTCEUR', preco: '10', quantidade: '0,5', stop: '8' }))).s, 200); assert.equal((await real()).length, 0);

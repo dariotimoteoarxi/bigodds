@@ -6,6 +6,9 @@ Só compras, sem alavancagem. Adaptado de Zarattini, Pagani e Barbon, «Catching
 Teste a 17/12/2026, 0,2 % por ordem, desde 2018 ou desde que a moeda existe: ganhou nas 10 moedas (BTC, ETH, BNB, XRP, ADA, LTC, LINK, TRX, DOGE, SOL),
 em 8 nas duas metades. BTC e ETH a meias: +13,8 % por ano, pior queda 17 %; guardar: +26,8 % e 76 %. Em 2026 perdeu cerca de 2 %.
 ETF (9 e o ouro, 0,05 % por ordem, até 8,6 anos): ganhou em 9 de 10, +51 % em média; guardar +154 %. Em minutos perde: ver minutos.py.
+Fundos americanos em dólares, com dividendos, a 18/12/2026 (SPY 32 anos, QQQ 26, GLD e IAU 20), por ano, regra contra guardar:
+com 0,05 % por ordem +4,4 a +5,3 % contra +8,5 a +10,9 %; com o custo medido nos tokens da MEXC (0,4 a 1,2 % por ordem) entre -6,1 e +0,6 %.
+A regra só cortou as quedas (17 a 25 % contra 45 a 80 %) quando a ordem era barata. Por isso a app não dá ordens nos tokens de fundos.
 """
 import math
 import statistics as st

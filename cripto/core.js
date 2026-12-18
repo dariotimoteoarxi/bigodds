@@ -186,6 +186,13 @@ export function ajuste(alvo, tem, margem, minimo) {
   if (alvo < minimo) return { acao: 'vender', tudo: true, montante: tem };
   return -falta >= minimo ? { acao: 'vender', montante: -falta } : null;
 }
+// Fundos em token na MEXC (Ondo). Teste a 18/12/2026 no fundo verdadeiro, com dividendos, em todo o histórico (anos): a leitura diária rende
+// menos do que guardar (barata: 0,05 % por ordem) e, com a diferença entre comprar e vender medida nesse dia nos tokens (cara), quase nada.
+// Por isso a app mostra o custo do momento e o teste, mas não dá ordens neles. Valores em % por ano.
+const TOKENS = [{ par: 'SPYONUSDT', nome: 'EUA, 500 maiores (S&P 500)', anos: 32, cara: 0.5, barata: 4.4, guardar: 10.9 },
+  { par: 'QQQONUSDT', nome: 'Tecnologia EUA (Nasdaq 100)', anos: 26, cara: 0.6, barata: 4.6, guardar: 8.6 },
+  { par: 'IAUONUSDT', nome: 'Ouro', anos: 20, cara: 0, barata: 5.3, guardar: 8.8 }];
+const COMISSAO_TOKEN = 0.0008;  // comissão de quem compra ou vende a mercado nestes pares, lida na MEXC a 18/12/2026
 // O que a leitura diária pede para o dinheiro real em cada moeda, pelo que a pessoa registou no Plano. As que sobem com mais força são servidas
 // primeiro, até ao máximo. null sem análise fresca. shortcut: a escolha «as mais fortes primeiro» não foi testada à parte; rever se o máximo subir.
 function ordensReais(b, c, vivos) {
@@ -196,12 +203,12 @@ function ordensReais(b, c, vivos) {
     .sort((x, y) => y.analise.tendencia.forca - x.analise.tendencia.forca || y.analise.tendencia.peso - x.analise.tendencia.peso).map(m => {
       const t = m.analise.tendencia, tens = (c.abertas[m.par]?.quantidade || 0) * L[m.par].bid, alvo = Math.min(t.peso * REAL.maximo, resta);
       resta -= alvo;
-      return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), par: m.par, base: m.base, mexc: m.mexc || m.par, alvo, tens, qtd: c.abertas[m.par]?.quantidade || 0, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo, preco: L[m.par].ask, entrar: t.entrar, pedia: t.peso * REAL.maximo };
+      return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), par: m.par, base: m.base, mexc: m.mexc || m.par, alvo, tens, qtd: c.abertas[m.par]?.quantidade || 0, custo: c.abertas[m.par]?.custo || 0, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo, preco: L[m.par].ask, entrar: t.entrar, pedia: t.peso * REAL.maximo };
     });
-  const etf = b.mercados.filter(m => !eCripto(m.par) && m.analise.tendencia && !m.velho).map(m => ({ base: m.base, nome: m.nome, preco: m.preco, ...(({ forca, peso, entrar, sair_tudo, mudou, dia }) => ({ forca, peso, entrar, sl: sair_tudo, mudou, dia }))(m.analise.tendencia) }));
+  const tokens = TOKENS.map(t => { const l = vivos?.[t.par]; return { ...t, par: t.par.replace('USDT', '/USDT'), preco: l?.ask || null, custo: l?.bid > 0 && l.ask > 0 ? l.ask / l.bid - 1 + 2 * COMISSAO_TOKEN : null }; });
   // Quantos USDC vale 1 € agora; sem preços do momento fica null e a app mostra só euros.
   const e = vivos?.EURUSDT, u = vivos?.USDCUSDT, cambio = e?.bid > 0 && u?.bid > 0 ? (e.bid + e.ask) / (u.bid + u.ask) : null;
-  return { maximo: REAL.maximo, moeda: REAL.moeda, cambio, etf, lista, ordens: lista.filter(o => o.acao).sort((x, y) => (x.acao === 'comprar') - (y.acao === 'comprar')) };  // primeiro vender, depois comprar
+  return { maximo: REAL.maximo, moeda: REAL.moeda, cambio, realizado: c.realizado || 0, tokens, lista, ordens: lista.filter(o => o.acao).sort((x, y) => (x.acao === 'comprar') - (y.acao === 'comprar')) };  // primeiro vender, depois comprar
 }
 const emMoeda = (v, c, casas) => c ? `${(v * c).toLocaleString('pt-PT', { minimumFractionDigits: casas, maximumFractionDigits: casas })} ${REAL.moeda}` : eur(v, casas);
 const textoReal = (o, c) => `${o.base}${c ? ` (na MEXC: ${o.base}/${REAL.moeda})` : ''}, dinheiro real (máximo ${eur(REAL.maximo, 0)} ao todo): ` + (o.acao === 'comprar' ? `comprar ${emMoeda(o.montante, c, 2)} e marcar a venda automática (SL) em ${emMoeda(o.sl, c, o.sl < 1 ? 4 : 2)}.`

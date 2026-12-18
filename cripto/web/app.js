@@ -147,7 +147,7 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
   const s = h.contexto.sentimento;
   // O essencial primeiro, em palavras simples (pedido a 18/12/2026); tudo o resto fica fechado em «Ver tudo o resto».
   const R = h.real, A = h.alertas.filter(a => !a.chave?.startsWith('real:')), moeda = o => NOMES[o.base] || o.base;
-  const tens = (R?.lista || []).filter(o => o.tens >= 0.01), fora = (R?.lista || []).filter(o => o.tens < 0.01 && !o.acao), posto = tens.reduce((a, o) => a + o.tens, 0), etf = R?.etf || [];
+  const tens = (R?.lista || []).filter(o => o.tens >= 0.01), fora = (R?.lista || []).filter(o => o.tens < 0.01 && !o.acao), posto = tens.reduce((a, o) => a + o.tens, 0), ganho = tens.reduce((a, o) => a + o.tens - o.custo, 0), quanto = v => Math.abs(v) < 0.005 ? 'menos de 1 cêntimo' : eur(Math.abs(v), 2);
   const falta = o => o.entrar ? o.entrar / o.preco - 1 : 0, C = R?.cambio, naMexc = o => C ? `${o.base}/${R.moeda}` : o.mexc.replace(/(EUR|USDT)$/, '/$1'), val = v => C ? `${num(v * C, 2)} ${R.moeda}` : eur(v, 2), pr = v => C ? `${num(v * C, v * C < 1 ? 4 : 2)} ${R.moeda}` : preco(v);
   // O botão leva o formulário já preenchido em euros; a pessoa só acerta a quantidade e o preço pelos da MEXC.
   const virg = v => String(Number(v.toPrecision(4))).replace('.', ','), compra = o => o.acao === 'comprar';
@@ -162,11 +162,9 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
       <ol><li>Na MEXC, em ${esc(naMexc(o))}: Ordens em aberto, separador TP/SL, Cancelar. Sem isto a moeda fica presa na venda automática.</li>
       <li>Vender, tipo Mercado, ${o.tudo ? 'a quantidade toda' : val(o.montante)}.</li>
       <li>Toca em Registar, acerta a quantidade e o preço pelos que a MEXC mostra e guarda.${o.tudo ? '' : ' Depois volta a marcar a venda automática para o que sobrou.'}</li></ol>${registar(o)}`;
-  // ETF: o mesmo limite e a mesma ordem da cripto (os que sobem com mais força primeiro, até o limite acabar).
-  let resta = R?.maximo || 0;
-  const etfs = etf.toSorted((a, b) => b.forca - a.forca || b.peso - a.peso).map(o => { const v = Math.min(o.peso * R.maximo, resta); resta -= v; return { ...o, v }; }), entram = etfs.filter(o => o.v >= 1);
-  // Xetra (onde estes ETF se negoceiam): 9h–17h30 de Frankfurt, ou seja, 8h–16h30 de Lisboa, de segunda a sexta. Não conta feriados.
-  const lx = new Date(new Date().toLocaleString('en-US', {timeZone: 'Europe/Lisbon'})), hm = lx.getHours() * 60 + lx.getMinutes(), bolsaAberta = lx.getDay() >= 1 && lx.getDay() <= 5 && hm >= 480 && hm < 990;
+  // Bolsa de Nova Iorque: 9h30 às 16h de lá, de segunda a sexta (não conta feriados). Fora dessas horas os tokens negoceiam, mas costumam custar mais.
+  const ny = new Date(new Date().toLocaleString('en-US', {timeZone: 'America/New_York'})), hm = ny.getHours() * 60 + ny.getMinutes(), bolsaAberta = ny.getDay() >= 1 && ny.getDay() <= 5 && hm >= 570 && hm < 960;
+  const tokens = R?.tokens || [], sinal = v => (v > 0 ? '+' : '') + num(v, 1) + ' %';
   const TESTES = {'Leitura do gráfico': 'A regra do teu dinheiro real', 'Leitura em 15 minutos': 'A mesma regra, de 15 em 15 minutos', 'Cripto': 'Outra regra, em várias moedas', 'Nasdaq': 'Bolsa americana, uma decisão por mês', 'Nasdaq TCT': 'A regra do curso TCT'};
   const robos = (T?.robos || []).toSorted((a, b) => (b.nome === 'Leitura do gráfico') - (a.nome === 'Leitura do gráfico'));
   el.innerHTML = `
@@ -177,15 +175,19 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
       ${R ? `<p class="r">Quem põe a ordem na MEXC és sempre tu. A cripto negoceia 24 horas, todos os dias. A regra decide uma vez por dia, com o preço da meia-noite.</p>` : ''}</article>
     ${A.length ? `<article class="cartao alertas"><h3>Precisa da tua atenção</h3><ul>${A.map(a => `<li><span class="estado ${a.nivel === 'alta' ? 'evitar' : 'atencao'}">${a.nivel === 'alta' ? 'Urgente' : 'Aviso'}</span> ${esc(a.texto)}</li>`).join('')}</ul></article>` : ''}
     ${R ? `<article class="cartao espaco"><h3>A tua carteira</h3>
-      <dl class="num"><dt>Limite que escolheste</dt><dd>${eur(R.maximo, 2)}</dd><dt>Em moedas</dt><dd>${eur(posto, 2)}</dd><dt>Parado</dt><dd>${eur(Math.max(0, R.maximo - posto), 2)}</dd></dl>
-      ${tens.length ? `<ul>${tens.map(o => `<li><strong>${esc(moeda(o))}: ${eur(o.tens, 2)}.</strong> ${o.sl ? `Sai de tudo se o dia fechar abaixo de ${preco(o.sl)} (${pct(o.sl / o.preco - 1)}).${C ? ` Na MEXC, o SL fica em ${pr(o.sl)}.` : ''}` : 'A regra já manda sair.'}</li>`).join('')}</ul>` : '<p class="muted">Ainda não tens nenhuma moeda registada.</p>'}</article>
+      <dl class="num"><dt>Limite que escolheste</dt><dd>${eur(R.maximo, 2)}</dd><dt>Em moedas</dt><dd>${eur(posto, 2)}</dd><dt>Parado</dt><dd>${eur(Math.max(0, R.maximo - posto), 2)}</dd>${tens.length ? `<dt>${ganho >= 0 ? 'Estás a ganhar' : 'Estás a perder'}</dt><dd class="${cls(ganho)}">${quanto(ganho)}</dd>` : ''}${Math.abs(R.realizado) >= 0.005 ? `<dt>${R.realizado >= 0 ? 'Já ganho em vendas' : 'Já perdido em vendas'}</dt><dd class="${cls(R.realizado)}">${eur(Math.abs(R.realizado), 2)}</dd>` : ''}</dl>
+      ${tens.length ? `<ul>${tens.map(o => `<li><strong>${esc(moeda(o))}: ${eur(o.tens, 2)}.</strong> <span class="${cls(o.tens - o.custo)}">${o.tens >= o.custo ? 'Ganha' : 'Perde'} ${quanto(o.tens - o.custo)} (${pct(o.tens / o.custo - 1)}) desde a compra.</span> ${o.sl ? `Sai de tudo se o dia fechar abaixo de ${preco(o.sl)} (${pct(o.sl / o.preco - 1)}).${C ? ` Na MEXC, o SL fica em ${pr(o.sl)}.` : ''}` : 'A regra já manda sair.'}</li>`).join('')}</ul>` : '<p class="muted">Ainda não tens nenhuma moeda registada.</p>'}</article>
     ${fora.length ? `<article class="cartao espaco"><h3>Não entram hoje</h3><p>${fora.map(o => esc(moeda(o))).join(', ')}. Não sobem o suficiente.</p>
       <details class="grupo"><summary>A que preço entra cada uma</summary><ul>${fora.filter(o => o.forca).map(o => `<li><strong>${esc(moeda(o))}:</strong> já sobe, mas a regra só punha ${eur(o.pedia, 2)} e a MEXC não aceita menos de 1 €.</li>`).join('')}
         ${fora.filter(o => !o.forca).toSorted((a, b) => falta(a) - falta(b)).map(o => `<li><strong>${esc(moeda(o))}:</strong> entra se o dia fechar acima de ${preco(o.entrar)} (falta ${pct(falta(o)).replace('+', '')}).</li>`).join('')}</ul></details></article>` : ''}` : ''}
-    ${etf.length ? `<article class="cartao espaco"><h3>ETF e ouro, com ${eur(R.maximo, 0)}</h3>
-      <p class="muted">Não se compram na MEXC: pedem uma corretora de bolsa que venda frações. A bolsa está ${bolsaAberta ? 'aberta' : 'fechada'} agora (8h às 16h30 de Lisboa, de segunda a sexta).</p>
-      ${entram.map(o => `<p><strong class="ganho">Entra: ${esc(o.nome)}, com ${eur(o.v, 2)}</strong><br>Sai de tudo se o dia fechar abaixo de ${preco(o.sl)}.</p>`).join('') || '<p><strong>Nenhum entra hoje.</strong></p>'}
-      ${entram.length < etfs.length ? `<p><strong>Não entram hoje:</strong> ${etfs.filter(o => o.v < 1).map(o => esc(o.nome)).join('; ')}.</p>` : ''}</article>` : ''}
+    ${tokens.length ? `<article class="cartao espaco"><h3>Fundos na MEXC: a regra não dá ordens</h3>
+      <p>Testei a regra de entrar e sair nestes fundos, em 20 a 32 anos. <strong>Rendeu menos do que comprar e guardar</strong>, e com o custo destes tokens quase nada. Por isso aqui não há «entra» nem «sai».</p>
+      <ul>${tokens.map(o => `<li><strong>${esc(o.nome)}:</strong> a regra deu ${sinal(o.cara)} por ano; guardar deu ${sinal(o.guardar)} por ano.</li>`).join('')}</ul>
+      <p class="muted">Guardar rendeu mais, mas com quedas fortes pelo caminho (45 % a 80 % no pior momento). Passado não garante futuro.</p>
+      <details class="grupo"><summary>Se quiseres um destes para guardar</summary>
+        <ul>${tokens.map(o => `<li><strong>${esc(o.nome)}:</strong> na MEXC é ${esc(o.par)}, em Spot.${o.custo == null ? '' : ` Entrar e sair custa agora ${num(o.custo * 100, 1)} %.`}</li>`).join('')}</ul>
+        <p>São tokens: uma empresa (Ondo) diz ter o fundo verdadeiro por trás. Negoceiam em USDT; tu tens USDC, que é preciso trocar primeiro. A bolsa americana está ${bolsaAberta ? 'aberta' : 'fechada'} agora (14h30 às 21h de Lisboa); com ela fechada, comprar costuma custar mais.</p>
+        <p class="muted">A decisão de ter ou não um fundo é tua: a app não a toma.</p></details></article>` : ''}
     ${robos.length ? `<article class="cartao tinto espaco"><h3>Testes com dinheiro a fingir</h3><p>Vários robôs experimentam regras diferentes, cada um com 50 € a fingir. Não é dinheiro teu. Servem para ver se as regras ganham antes de arriscares mais.</p>
       <dl class="num">${robos.map(r => { const g = r.banca - r.inicial; return `<dt>${esc(TESTES[r.nome] || r.nome)}</dt><dd class="${cls(g)}">${Math.abs(g) < 0.005 ? 'sem alteração' : (g > 0 ? 'ganha ' : 'perde ') + eur(Math.abs(g), 2)}</dd>`; }).join('')}</dl>
       <p><button class="ligacao" data-ir="trading">Ver os testes ao pormenor</button></p></article>` : ''}
