@@ -24,9 +24,22 @@ def newer_running(runs, me):
     return any(str(r["databaseId"]) != me and r["status"] != "completed" and r["createdAt"] > mine for r in runs)
 
 
+def gh(*args, tries=3, pause=5):
+    """O GitHub falha de vez em quando (18/12/2026: uma falha destas parou a cadeia 20 min). Tenta de novo antes de desistir."""
+    for i in range(tries):
+        r = subprocess.run(["gh", *args], capture_output=True, text=True)
+        if r.returncode == 0:
+            return r.stdout
+        time.sleep(pause * (i + 1))
+    raise subprocess.CalledProcessError(r.returncode, r.args, r.stdout, r.stderr)
+
+
 def others_waiting():
-    out = subprocess.run(["gh", "run", "list", "-R", REPO, "--workflow", "bigodds.yml", "-L", "15", "--json", "status,databaseId,createdAt"],
-                         capture_output=True, text=True, check=True).stdout
+    try:
+        out = gh("run", "list", "-R", REPO, "--workflow", "bigodds.yml", "-L", "15", "--json", "status,databaseId,createdAt")
+    except subprocess.CalledProcessError as e:  # sem resposta, mais vale arriscar uma execução a dobrar do que parar a cadeia
+        print("não consegui ver as outras execuções:", (e.stderr or "").strip()[:200])
+        return False
     return newer_running(json.loads(out), ME)
 
 
@@ -44,6 +57,11 @@ def _self_test():
             {"databaseId": 1, "status": "in_progress", "createdAt": "2026-10-19T15:32:15Z"}]
     assert newer_running(runs, "1") and not newer_running(runs, "2")
     assert not newer_running([{"databaseId": 3, "status": "completed", "createdAt": "2026-10-19T16:00:00Z"}] + runs, "2")
+    try:  # um comando que falha é tentado outra vez e só depois desiste
+        gh("api", "/isto-nao-existe", tries=2, pause=0)
+        raise AssertionError("devia ter falhado")
+    except subprocess.CalledProcessError:
+        pass
 
 
 if __name__ == "__main__":
@@ -61,4 +79,4 @@ if __name__ == "__main__":
     if others_waiting():  # alguém lançou entretanto (à mão ou o horário de reserva)
         print("entretanto apareceu outra execução: não duplico a cadeia")
         sys.exit()
-    subprocess.run(["gh", "workflow", "run", "bigodds.yml", "-R", REPO, "-f", f"modo={mode}"], check=True)
+    gh("workflow", "run", "bigodds.yml", "-R", REPO, "-f", f"modo={mode}")
