@@ -196,7 +196,7 @@ function ordensReais(b, c, vivos) {
     .sort((x, y) => y.analise.tendencia.forca - x.analise.tendencia.forca || y.analise.tendencia.peso - x.analise.tendencia.peso).map(m => {
       const t = m.analise.tendencia, tens = (c.abertas[m.par]?.quantidade || 0) * L[m.par].bid, alvo = Math.min(t.peso * REAL.maximo, resta);
       resta -= alvo;
-      return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), par: m.par, base: m.base, mexc: m.mexc || m.par, alvo, tens, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo, preco: L[m.par].ask, entrar: t.entrar, pedia: t.peso * REAL.maximo };
+      return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), par: m.par, base: m.base, mexc: m.mexc || m.par, alvo, tens, qtd: c.abertas[m.par]?.quantidade || 0, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo, preco: L[m.par].ask, entrar: t.entrar, pedia: t.peso * REAL.maximo };
     });
   const etf = b.mercados.filter(m => !eCripto(m.par) && m.analise.tendencia && !m.velho).map(m => ({ base: m.base, nome: m.nome, preco: m.preco, ...(({ forca, peso, entrar, sair_tudo, mudou, dia }) => ({ forca, peso, entrar, sl: sair_tudo, mudou, dia }))(m.analise.tendencia) }));
   // Quantos USDC vale 1 € agora; sem preços do momento fica null e a app mostra só euros.
@@ -291,7 +291,8 @@ export function alertas(p, b, n) {
     const m = b?.mercados.find(y => y.par === x.par), a = m?.analise, nome = sigla(x.par);
     if (x.preco_atual && x.stop && x.preco_atual <= x.stop) poe('alta', `${nome}: o preço (${eur(x.preco_atual)}) chegou ao preço a que decidiste sair (${eur(x.stop)}). Revê a posição como planeaste.`, 'saida:' + nome);
     else if (x.preco_atual && x.stop && x.preco_atual <= x.stop * 1.03) poe('media', `${nome}: está a menos de 3 % do preço a que decidiste sair (${eur(x.stop)}).`, 'perto:' + nome);
-    if (eCripto(x.par) && a?.media50 && a.fecho < a.media50) poe('media', `${nome}: fechou abaixo do preço médio dos últimos 50 dias. Nas regras da app, isto é sinal de saída.`, 'media50:' + nome);
+    // Nas moedas do dinheiro real quem manda sair é a leitura diária (ordensReais); duas regras a dizer coisas diferentes só confundem.
+    if (eCripto(x.par) && !REAL.pares.includes(x.par) && a?.media50 && a.fecho < a.media50) poe('media', `${nome}: fechou abaixo do preço médio dos últimos 50 dias. Nas regras da app, isto é sinal de saída.`, 'media50:' + nome);
     if (!eCripto(x.par) && a?.trading?.sair && x.stop) poe('media', `${nome}: fechou abaixo do mínimo dos 10 dias anteriores. Se compraste para trading, é sinal de saída.`, 'minimo10:' + nome);
     if (m?.analise?.guardar && Math.abs(m.var24h) > 0.35) poe('media', `${nome}: o preço mudou muito de um dia para o outro. Pode ser um desdobramento de ações: confirma na corretora.`, 'salto:' + nome);
     if (!x.stop) poe('media', `${nome}: não definiste a que preço sais se correr mal.`);

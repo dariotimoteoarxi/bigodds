@@ -67,7 +67,7 @@ function mostrar(vista, empurrar = true) {
 addEventListener('popstate', () => mostrar(location.hash.slice(1), false));
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-vista], [data-ir]');
-  if (b) Promise.resolve(mostrar(b.dataset.vista || b.dataset.ir)).then(() => b.dataset.alvo && $(b.dataset.alvo).scrollIntoView());
+  if (b) Promise.resolve(mostrar(b.dataset.vista || b.dataset.ir)).then(() => { b.dataset.alvo && $(b.dataset.alvo).scrollIntoView(); if (b.dataset.pre) { for (const [k, v] of Object.entries(JSON.parse(b.dataset.pre))) F[k].value = v; ajustarTipo(); } });
 });
 
 // Gráfico de linhas simples com leitura ao passar o dedo ou o rato.
@@ -149,16 +149,19 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
   const R = h.real, A = h.alertas.filter(a => !a.chave?.startsWith('real:')), moeda = o => NOMES[o.base] || o.base;
   const tens = (R?.lista || []).filter(o => o.tens >= 0.01), fora = (R?.lista || []).filter(o => o.tens < 0.01 && !o.acao), posto = tens.reduce((a, o) => a + o.tens, 0), etf = R?.etf || [];
   const falta = o => o.entrar ? o.entrar / o.preco - 1 : 0, C = R?.cambio, naMexc = o => C ? `${o.base}/${R.moeda}` : o.mexc.replace(/(EUR|USDT)$/, '/$1'), val = v => C ? `${num(v * C, 2)} ${R.moeda}` : eur(v, 2), pr = v => C ? `${num(v * C, v * C < 1 ? 4 : 2)} ${R.moeda}` : preco(v);
+  // O botão leva o formulário já preenchido em euros; a pessoa só acerta a quantidade e o preço pelos da MEXC.
+  const virg = v => String(Number(v.toPrecision(4))).replace('.', ','), compra = o => o.acao === 'comprar';
+  const registar = o => `<p class="acoes"><button class="secundario" data-ir="registar" data-pre="${esc(JSON.stringify({ tipo: compra(o) ? 'compra' : 'venda', par: o.par, quantidade: virg(compra(o) ? o.montante / o.preco : o.tudo ? o.qtd : o.montante / o.preco), preco: virg(o.preco), stop: compra(o) && o.sl ? virg(o.sl) : '', justificacao: `Ordem da regra diária: ${compra(o) ? 'entrar' : 'sair'}.` }))}">Registar ${esc(moeda(o))}</button></p>`;
   // Passos vistos a funcionar na app da MEXC a 18/12/2026: o SL marcado na própria compra não ficou ativo; só a ordem de venda TP/SL à parte.
   const ordem = o => o.acao === 'comprar' ? `<div class="veredicto ganho">Entra: ${esc(moeda(o))}, com ${val(o.montante)}</div><p><strong>Na MEXC procura exatamente ${esc(naMexc(o))}, em Spot.</strong> Há nomes parecidos que são outra coisa.</p>
       <ol><li>Comprar, tipo Limite. No campo Total escreve ${val(o.montante).replace(/ .*/, '')}${C ? ` (são ${eur(o.montante, 2)})` : ''} e confirma.</li>
       <li>Com a compra feita, marca a venda automática: Vender, tipo TP/SL, preço de ativação ${pr(o.sl).replace(/ .*/, '')}, preço Mercado, e a quantidade toda que compraste. Não vende já: só dispara se o preço cair até aí.</li>
       <li>Em Ordens em aberto, o separador TP/SL deve mostrar (1).</li>
-      <li>Regista aqui a compra.${C ? ` O preço é em euros: cerca de ${preco(o.preco)} por unidade.` : ''}</li></ol>`
+      <li>Toca em Registar. Os campos já vêm preenchidos em euros: acerta só a quantidade pela que a MEXC mostra e guarda.</li></ol>${registar(o)}`
     : `<div class="veredicto perda">Sai: ${esc(moeda(o))}, ${o.tudo ? 'vende tudo' : 'vende ' + val(o.montante)}</div>
       <ol><li>Na MEXC, em ${esc(naMexc(o))}: Ordens em aberto, separador TP/SL, Cancelar. Sem isto a moeda fica presa na venda automática.</li>
       <li>Vender, tipo Mercado, ${o.tudo ? 'a quantidade toda' : val(o.montante)}.</li>
-      <li>Regista aqui a venda.${o.tudo ? '' : ' Depois volta a marcar a venda automática para o que sobrou.'}</li></ol>`;
+      <li>Toca em Registar, acerta a quantidade e o preço pelos que a MEXC mostra e guarda.${o.tudo ? '' : ' Depois volta a marcar a venda automática para o que sobrou.'}</li></ol>${registar(o)}`;
   // ETF: o mesmo limite e a mesma ordem da cripto (os que sobem com mais força primeiro, até o limite acabar).
   let resta = R?.maximo || 0;
   const etfs = etf.toSorted((a, b) => b.forca - a.forca || b.peso - a.peso).map(o => { const v = Math.min(o.peso * R.maximo, resta); resta -= v; return { ...o, v }; }), entram = etfs.filter(o => o.v >= 1);
@@ -169,7 +172,7 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
   el.innerHTML = `
     <article class="cartao escuro"><div class="r">Ordens de hoje, dinheiro real</div>
       ${!R ? '<div class="veredicto">Sem dados agora</div><p>Não consegui ler os preços. Não faças nada e volta daqui a pouco.</p>'
-        : R.ordens.length ? `${R.ordens.map(ordem).join('')}<p class="acoes"><button class="secundario" data-ir="registar">Registar</button></p>`
+        : R.ordens.length ? `${R.ordens.map(ordem).join('')}`
         : `<div class="veredicto">Nenhuma. ${tens.length ? 'Manter.' : 'Ficar parado.'}</div><p>${tens.length ? 'O que tens continua a subir e nada novo começou.' : 'Nenhuma das 8 moedas sobe o suficiente para entrar. Recebes um aviso no telemóvel quando houver ordem.'}</p>`}
       ${R ? `<p class="r">Quem põe a ordem na MEXC és sempre tu. A cripto negoceia 24 horas, todos os dias. A regra decide uma vez por dia, com o preço da meia-noite.</p>` : ''}</article>
     ${A.length ? `<article class="cartao alertas"><h3>Precisa da tua atenção</h3><ul>${A.map(a => `<li><span class="estado ${a.nivel === 'alta' ? 'evitar' : 'atencao'}">${a.nivel === 'alta' ? 'Urgente' : 'Aviso'}</span> ${esc(a.texto)}</li>`).join('')}</ul></article>` : ''}
