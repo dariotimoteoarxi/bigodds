@@ -148,9 +148,9 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
   // O essencial primeiro, em palavras simples (pedido a 18/12/2026); tudo o resto fica fechado em «Ver tudo o resto».
   const R = h.real, A = h.alertas.filter(a => !a.chave?.startsWith('real:')), moeda = o => NOMES[o.base] || o.base;
   const tens = (R?.lista || []).filter(o => o.tens >= 0.01), fora = (R?.lista || []).filter(o => o.tens < 0.01 && !o.acao), posto = tens.reduce((a, o) => a + o.tens, 0), etf = R?.etf || [];
-  const falta = o => o.entrar ? o.entrar / o.preco - 1 : 0;
-  const ordem = o => o.acao === 'comprar' ? `<div class="veredicto ganho">Entra: ${esc(moeda(o))}, com ${eur(o.montante, 2)}</div><p>Ao comprar na MEXC, marca a venda automática (SL) em ${preco(o.sl)}. Se o preço cair até aí, a MEXC vende sozinha.</p>`
-    : `<div class="veredicto perda">Sai: ${esc(moeda(o))}, ${o.tudo ? 'vende tudo' : 'vende ' + eur(o.montante, 2)}</div>${o.tudo ? '<p>Cancela a venda automática (SL) que tinhas marcado.</p>' : ''}`;
+  const falta = o => o.entrar ? o.entrar / o.preco - 1 : 0, naMexc = o => o.mexc.replace(/(EUR|USDT)$/, '/$1');
+  const ordem = o => o.acao === 'comprar' ? `<div class="veredicto ganho">Entra: ${esc(moeda(o))}, com ${eur(o.montante, 2)}</div><p><strong>Na MEXC procura exatamente ${esc(naMexc(o))}.</strong> Há nomes parecidos que são outra coisa.</p><p>Ao comprar, marca a venda automática (SL) em ${preco(o.sl)}. Se o preço cair até aí, a MEXC vende sozinha.</p>`
+    : `<div class="veredicto perda">Sai: ${esc(moeda(o))}, ${o.tudo ? 'vende tudo' : 'vende ' + eur(o.montante, 2)}</div><p>Na MEXC: ${esc(naMexc(o))}.</p>${o.tudo ? '<p>Cancela a venda automática (SL) que tinhas marcado.</p>' : ''}`;
   // ETF: o mesmo limite e a mesma ordem da cripto (os que sobem com mais força primeiro, até o limite acabar).
   let resta = R?.maximo || 0;
   const etfs = etf.toSorted((a, b) => b.forca - a.forca || b.peso - a.peso).map(o => { const v = Math.min(o.peso * R.maximo, resta); resta -= v; return { ...o, v }; }), entram = etfs.filter(o => o.v >= 1);

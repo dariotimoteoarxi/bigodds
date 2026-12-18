@@ -196,12 +196,13 @@ function ordensReais(b, c, vivos) {
     .sort((x, y) => y.analise.tendencia.forca - x.analise.tendencia.forca || y.analise.tendencia.peso - x.analise.tendencia.peso).map(m => {
       const t = m.analise.tendencia, tens = (c.abertas[m.par]?.quantidade || 0) * L[m.par].bid, alvo = Math.min(t.peso * REAL.maximo, resta);
       resta -= alvo;
-      return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), par: m.par, base: m.base, alvo, tens, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo, preco: L[m.par].ask, entrar: t.entrar, pedia: t.peso * REAL.maximo };
+      return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), par: m.par, base: m.base, mexc: m.mexc || m.par, alvo, tens, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo, preco: L[m.par].ask, entrar: t.entrar, pedia: t.peso * REAL.maximo };
     });
   const etf = b.mercados.filter(m => !eCripto(m.par) && m.analise.tendencia && !m.velho).map(m => ({ base: m.base, nome: m.nome, preco: m.preco, ...(({ forca, peso, entrar, sair_tudo, mudou, dia }) => ({ forca, peso, entrar, sl: sair_tudo, mudou, dia }))(m.analise.tendencia) }));
   return { maximo: REAL.maximo, etf, lista, ordens: lista.filter(o => o.acao).sort((x, y) => (x.acao === 'comprar') - (y.acao === 'comprar')) };  // primeiro vender, depois comprar
 }
-const textoReal = o => `${o.base}, dinheiro real (máximo ${eur(REAL.maximo, 0)} ao todo): ` + (o.acao === 'comprar' ? `comprar ${eur(o.montante, 2)} e marcar a venda automática (SL) em ${eur(o.sl, 0)}.`
+const parMexc = o => o.mexc.replace(/(EUR|USDT)$/, '/$1');
+const textoReal = o => `${o.base} (na MEXC: ${parMexc(o)}), dinheiro real (máximo ${eur(REAL.maximo, 0)} ao todo): ` + (o.acao === 'comprar' ? `comprar ${eur(o.montante, 2)} e marcar a venda automática (SL) em ${eur(o.sl, 0)}.`
   : o.tudo ? 'vender tudo.' : `vender cerca de ${eur(o.montante, 2)}.`) + ' A ordem é tua: a app não a envia. Vê os passos em Hoje.';
 // Análise publicada pelo sync.py: 'base', 'noticias', 'oportunidades' e 'fechos:PAR' ([[dia, fecho], ...]).
 async function analise(env, ...chaves) {
