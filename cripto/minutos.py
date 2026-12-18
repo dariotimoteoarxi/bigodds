@@ -112,6 +112,9 @@ def recolher(pares, robo_antes, agora):
 
 
 if __name__ == '__main__':
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'cloud'))
     from cf import CF
     cf = CF()
     ha = {x['chave']: json.loads(x['valor']) for x in cf.query("select chave, valor from cripto_analise where chave in ('base', 'robo_min')")}
