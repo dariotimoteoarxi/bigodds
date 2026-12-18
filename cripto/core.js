@@ -36,7 +36,7 @@ const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes
 // que caísse abaixo disso podia não se conseguir vender.
 const LIM_ROBO = { ...LIMITES, perda_max_por_operacao: LIMITES.capital_inicial * 0.005, minimo_ordem: 1, max_operacoes_semana: 10, comissao_bolsa_eur: 0.005 };
 // Dinheiro real (pedido a 18/12/2026; começou em 5 € e ele subiu para 10 € no mesmo dia): no máximo 10 € ao todo, na leitura diária das 8 moedas que entraram no teste. A app diz as ordens; quem as põe na MEXC é sempre a pessoa.
-const REAL = { pares: ['BTCEUR', 'ETHEUR', 'XRPEUR', 'SOLEUR', 'BNBEUR', 'ADAEUR', 'LTCEUR', 'TRXEUR'], maximo: 10, minimo: 1 };
+const REAL = { pares: ['BTCEUR', 'ETHEUR', 'XRPEUR', 'SOLEUR', 'BNBEUR', 'ADAEUR', 'LTCEUR', 'TRXEUR'], maximo: 10, minimo: 1, moeda: 'USDC' };  // na MEXC o dinheiro dele está em USDC (visto a 18/12/2026); as 8 moedas têm par em USDC
 const TROCA = 0.0008;  // comissão da MEXC no par EUR/USDT (ver mercado.py)
 const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
 const RISCO_DIA = 0.01;  // da banca, se o dia correr contra ti o movimento típico
@@ -199,11 +199,13 @@ function ordensReais(b, c, vivos) {
       return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), par: m.par, base: m.base, mexc: m.mexc || m.par, alvo, tens, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo, preco: L[m.par].ask, entrar: t.entrar, pedia: t.peso * REAL.maximo };
     });
   const etf = b.mercados.filter(m => !eCripto(m.par) && m.analise.tendencia && !m.velho).map(m => ({ base: m.base, nome: m.nome, preco: m.preco, ...(({ forca, peso, entrar, sair_tudo, mudou, dia }) => ({ forca, peso, entrar, sl: sair_tudo, mudou, dia }))(m.analise.tendencia) }));
-  return { maximo: REAL.maximo, etf, lista, ordens: lista.filter(o => o.acao).sort((x, y) => (x.acao === 'comprar') - (y.acao === 'comprar')) };  // primeiro vender, depois comprar
+  // Quantos USDC vale 1 € agora; sem preços do momento fica null e a app mostra só euros.
+  const e = vivos?.EURUSDT, u = vivos?.USDCUSDT, cambio = e?.bid > 0 && u?.bid > 0 ? (e.bid + e.ask) / (u.bid + u.ask) : null;
+  return { maximo: REAL.maximo, moeda: REAL.moeda, cambio, etf, lista, ordens: lista.filter(o => o.acao).sort((x, y) => (x.acao === 'comprar') - (y.acao === 'comprar')) };  // primeiro vender, depois comprar
 }
-const parMexc = o => o.mexc.replace(/(EUR|USDT)$/, '/$1');
-const textoReal = o => `${o.base} (na MEXC: ${parMexc(o)}), dinheiro real (máximo ${eur(REAL.maximo, 0)} ao todo): ` + (o.acao === 'comprar' ? `comprar ${eur(o.montante, 2)} e marcar a venda automática (SL) em ${eur(o.sl, 0)}.`
-  : o.tudo ? 'vender tudo.' : `vender cerca de ${eur(o.montante, 2)}.`) + ' A ordem é tua: a app não a envia. Vê os passos em Hoje.';
+const emMoeda = (v, c, casas) => c ? `${(v * c).toLocaleString('pt-PT', { minimumFractionDigits: casas, maximumFractionDigits: casas })} ${REAL.moeda}` : eur(v, casas);
+const textoReal = (o, c) => `${o.base}${c ? ` (na MEXC: ${o.base}/${REAL.moeda})` : ''}, dinheiro real (máximo ${eur(REAL.maximo, 0)} ao todo): ` + (o.acao === 'comprar' ? `comprar ${emMoeda(o.montante, c, 2)} e marcar a venda automática (SL) em ${emMoeda(o.sl, c, o.sl < 1 ? 4 : 2)}.`
+  : o.tudo ? 'vender tudo.' : `vender cerca de ${emMoeda(o.montante, c, 2)}.`) + ' A ordem é tua: a app não a envia. Vê os passos em Hoje.';
 // Análise publicada pelo sync.py: 'base', 'noticias', 'oportunidades' e 'fechos:PAR' ([[dia, fecho], ...]).
 async function analise(env, ...chaves) {
   const r = await env.DB.prepare(`select chave, valor from cripto_analise where chave in (${chaves.map(() => '?').join(',') || 'null'})`).bind(...chaves).all();
@@ -330,7 +332,7 @@ export async function hoje(env, dono, vivos) {
   const perda = perdaAceite(lim, c), real = ordensReais(b, c, vivos);
   return { banca: { atual: banca, inicial: lim.capital_inicial, investido: c.investido, disponivel: p.capital.disponivel, serie }, limites: lim, perdas_mes: c.perdas_mes,
            operacoes_7d: c.operacoes_7d, criterios: crit, perda_aceite: perda, risco_pct: banca > 0 ? perda / banca : 0, contexto: b?.contexto || {}, atualizado: b?.gerado || null, precos_de: L.de,
-           real, alertas: [...alertas(p, b, nov), ...(real?.ordens || []).map(o => ({ chave: `real:${o.acao}:${o.base}:${o.dia}`, nivel: 'media', texto: textoReal(o) }))], noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
+           real, alertas: [...alertas(p, b, nov), ...(real?.ordens || []).map(o => ({ chave: `real:${o.acao}:${o.base}:${o.dia}`, nivel: 'media', texto: textoReal(o, real.cambio) }))], noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
            sinais: sinaisTrading(b, lim, c).lista.filter(s => s.compensa && s.montante && !pausa.length), bloqueios: pausa, primeira_vez: !e.todas.length };
 }
 
