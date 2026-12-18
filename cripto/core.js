@@ -35,8 +35,8 @@ const ROBOS = [{ dono: '#robo bolsa', nome: 'Ações e fundos', classes: ['acoes
 // Arriscam 0,5 % da banca por operação (pedido a 17/12/2026). As compras ficam perto de 1 €, o mínimo da MEXC: com dinheiro real, uma posição
 // que caísse abaixo disso podia não se conseguir vender.
 const LIM_ROBO = { ...LIMITES, perda_max_por_operacao: LIMITES.capital_inicial * 0.005, minimo_ordem: 1, max_operacoes_semana: 10, comissao_bolsa_eur: 0.005 };
-// Dinheiro real (pedido a 18/12/2026): no máximo 5 € ao todo, só na leitura diária do Bitcoin. A app diz a ordem; quem a põe na MEXC é sempre a pessoa.
-const REAL = { par: 'BTCEUR', maximo: 5, minimo: 1 };
+// Dinheiro real (pedido a 18/12/2026): no máximo 5 € ao todo, na leitura diária das 8 moedas que entraram no teste. A app diz as ordens; quem as põe na MEXC é sempre a pessoa.
+const REAL = { pares: ['BTCEUR', 'ETHEUR', 'XRPEUR', 'SOLEUR', 'BNBEUR', 'ADAEUR', 'LTCEUR', 'TRXEUR'], maximo: 5, minimo: 1 };
 const TROCA = 0.0008;  // comissão da MEXC no par EUR/USDT (ver mercado.py)
 const CUSTO_TRADING = 0.001;  // comissão máxima, por ordem, com que a estratégia de trading passou no teste (ver bolsa.py)
 const RISCO_DIA = 0.01;  // da banca, se o dia correr contra ti o movimento típico
@@ -186,15 +186,22 @@ export function ajuste(alvo, tem, margem, minimo) {
   if (alvo < minimo) return { acao: 'vender', tudo: true, montante: tem };
   return -falta >= minimo ? { acao: 'vender', montante: -falta } : null;
 }
-// A ordem que a leitura diária pede para o dinheiro real, pelo que a pessoa registou no Plano. null sem leitura fresca ou sem preço.
-function ordemReal(b, c, vivos) {
-  const m = !b?.velha && b?.mercados.find(x => x.par === REAL.par && x.analise.tendencia && !x.velho), l = m && livros(b, [REAL.par], vivos).p[REAL.par];
-  if (!l?.bid) return null;
-  const t = m.analise.tendencia, tens = (c.abertas[REAL.par]?.quantidade || 0) * l.bid, alvo = t.peso * REAL.maximo;
-  return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), nome: m.nome || m.base, maximo: REAL.maximo, alvo, tens, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo };
+// O que a leitura diária pede para o dinheiro real em cada moeda, pelo que a pessoa registou no Plano. As que sobem com mais força são servidas
+// primeiro, até ao máximo. null sem análise fresca. shortcut: a escolha «as mais fortes primeiro» não foi testada à parte; rever se o máximo subir.
+function ordensReais(b, c, vivos) {
+  if (!b || b.velha) return null;
+  const L = livros(b, REAL.pares, vivos).p;
+  let resta = REAL.maximo;
+  const lista = b.mercados.filter(m => REAL.pares.includes(m.par) && m.analise.tendencia && !m.velho && L[m.par]?.bid > 0)
+    .sort((x, y) => y.analise.tendencia.forca - x.analise.tendencia.forca || y.analise.tendencia.peso - x.analise.tendencia.peso).map(m => {
+      const t = m.analise.tendencia, tens = (c.abertas[m.par]?.quantidade || 0) * L[m.par].bid, alvo = Math.min(t.peso * REAL.maximo, resta);
+      resta -= alvo;
+      return { ...ajuste(alvo, tens, REAL.minimo, REAL.minimo), par: m.par, base: m.base, alvo, tens, dia: t.dia, forca: t.forca, prazos: t.prazos, sl: t.sair_tudo };
+    });
+  return { maximo: REAL.maximo, lista, ordens: lista.filter(o => o.acao).sort((x, y) => (x.acao === 'comprar') - (y.acao === 'comprar')) };  // primeiro vender, depois comprar
 }
-const textoReal = o => `Leitura diária de ${o.nome}, dinheiro real (máximo ${eur(o.maximo, 0)}): ` + (o.acao === 'comprar' ? `comprar ${eur(o.montante, 2)} e marcar a venda automática (SL) em ${eur(o.sl, 0)}.`
-  : o.tudo ? 'vender tudo.' : `vender cerca de ${eur(o.montante, 2)}.`) + ' A ordem é tua: a app não a envia. Vê os passos em Trading.';
+const textoReal = o => `${o.base}, dinheiro real (máximo ${eur(REAL.maximo, 0)} ao todo): ` + (o.acao === 'comprar' ? `comprar ${eur(o.montante, 2)} e marcar a venda automática (SL) em ${eur(o.sl, 0)}.`
+  : o.tudo ? 'vender tudo.' : `vender cerca de ${eur(o.montante, 2)}.`) + ' A ordem é tua: a app não a envia. Vê os passos em Hoje.';
 // Análise publicada pelo sync.py: 'base', 'noticias', 'oportunidades' e 'fechos:PAR' ([[dia, fecho], ...]).
 async function analise(env, ...chaves) {
   const r = await env.DB.prepare(`select chave, valor from cripto_analise where chave in (${chaves.map(() => '?').join(',') || 'null'})`).bind(...chaves).all();
@@ -318,10 +325,10 @@ export async function hoje(env, dono, vivos) {
   const series = Object.fromEntries(pares.map(x => [x, Object.fromEntries(f['fechos:' + x] || [])]));
   const serie = evolucao(lim, decs, series, agora.slice(0, 10));
   serie.at(-1).valor = r2(banca);
-  const perda = perdaAceite(lim, c), real = ordemReal(b, c, vivos);
+  const perda = perdaAceite(lim, c), real = ordensReais(b, c, vivos);
   return { banca: { atual: banca, inicial: lim.capital_inicial, investido: c.investido, disponivel: p.capital.disponivel, serie }, limites: lim, perdas_mes: c.perdas_mes,
            operacoes_7d: c.operacoes_7d, criterios: crit, perda_aceite: perda, risco_pct: banca > 0 ? perda / banca : 0, contexto: b?.contexto || {}, atualizado: b?.gerado || null, precos_de: L.de,
-           real, alertas: [...alertas(p, b, nov), ...(real?.acao ? [{ chave: `real:${real.acao}:${real.dia}`, nivel: 'media', texto: textoReal(real) }] : [])], noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
+           real, alertas: [...alertas(p, b, nov), ...(real?.ordens || []).map(o => ({ chave: `real:${o.acao}:${o.base}:${o.dia}`, nivel: 'media', texto: textoReal(o) }))], noticias: nov.itens.filter(i => i.importancia === 'alta').sort((x, y) => !!y.teus_ativos.length - !!x.teus_ativos.length || (y.data || '').localeCompare(x.data || '')).slice(0, 5),
            sinais: sinaisTrading(b, lim, c).lista.filter(s => s.compensa && s.montante && !pausa.length), bloqueios: pausa, primeira_vez: !e.todas.length };
 }
 
@@ -362,7 +369,7 @@ async function leitura(env, par, escala = '1d', dono, vivos) {
   if (!m || b.velha) mau('Sem leitura para este ativo agora.', 503);
   const quem = { par, escala, base: m.base, nome: m.nome, classe: m.classe || 'cripto', mexc: m.mexc };
   if (escala !== '1d') return { ...quem, ...(f['min:' + par]?.[escala] || mau('Ainda sem velas de minutos para este gráfico. Tenta daqui a 10 minutos.', 503)), dia_forca: m.analise.tendencia.forca };
-  return { ...quem, ...m.analise.tendencia, ...(par === REAL.par ? { real: ordemReal(b, (await ler(env, dono)).c, vivos) } : {}), serie: (f['fechos:' + par] || []).filter(x => x[0] <= m.analise.tendencia.dia).slice(-180) };
+  return { ...quem, ...m.analise.tendencia, ...(REAL.pares.includes(par) ? { real: (r => r && { maximo: r.maximo, ...r.lista.find(o => o.par === par) })(ordensReais(b, (await ler(env, dono)).c, vivos)) } : {}), serie: (f['fechos:' + par] || []).filter(x => x[0] <= m.analise.tendencia.dia).slice(-180) };
 }
 async function trading(env, dono, vivos) {
   const { base: b, robo: ronda, tct, robo_min } = await analise(env, 'base', 'robo', 'tct', 'robo_min'), e = await ler(env, dono);

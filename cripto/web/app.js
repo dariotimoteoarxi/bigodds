@@ -138,24 +138,44 @@ function bolsaHtml(a) {
 }
 
 const carregarHoje = () => carregar('#hoje-corpo', async el => {
-  const h = await api('/api/hoje'), B = h.banca, K = h.criterios, dif = B.atual - B.inicial;
+  const [h, T] = await Promise.all([api('/api/hoje'), api('/api/trading').catch(() => null)]), B = h.banca, K = h.criterios, dif = B.atual - B.inicial;
   const moedas = (K?.ativos || []).filter(a => a.classe === 'cripto'), por = e => moedas.filter(a => a.estado === e), ok = por('cumpre'), esp = por('esperar');
   const [titulo, texto] = !K ? ['Sem preços agora', 'A fonte de preços não respondeu. Não decidas nada sem preços atuais e tenta daqui a pouco.']
     : h.bloqueios.length ? ['Pausa nas compras', h.bloqueios.join(' ')]
     : ok.length ? [`${ok.length} ${ok.length === 1 ? 'moeda passa' : 'moedas passam'} nas regras`, 'Toca na moeda para veres porquê e quanto pôr, no máximo. Passar nas regras não garante ganho.']
     : ['Esperar', `Na cripto, hoje nenhuma moeda passa nas regras.${K.mercado_a_subir ? '' : ' O mercado da cripto está em queda.'} Não comprar também protege o teu dinheiro.`];
   const s = h.contexto.sentimento;
+  // O essencial primeiro, em palavras simples (pedido a 18/12/2026); tudo o resto fica fechado em «Ver tudo o resto».
+  const R = h.real, A = h.alertas.filter(a => !a.chave?.startsWith('real:')), moeda = o => NOMES[o.base] || o.base, tens = (R?.lista || []).filter(o => o.tens >= 0.01);
+  const fazer = !R ? 'Sem dados agora' : R.ordens.length ? R.ordens.map(o => o.acao === 'comprar' ? `Comprar ${eur(o.montante, 2)} de ${moeda(o)}` : o.tudo ? `Vender ${moeda(o)}` : `Vender ${eur(o.montante, 2)} de ${moeda(o)}`).join(' e ') : tens.length ? 'Nada. Manter.' : 'Nada. Esperar.';
+  const porque = !R ? 'Não consegui ler os preços. Não faças nada e volta daqui a pouco.'
+    : R.ordens.length ? 'A regra compra o que começa a subir e vende o que deixa de subir.'
+    : tens.length ? `Tens ${tens.map(o => `${eur(o.tens, 2)} em ${moeda(o)}`).join(' e ')}. A regra diz para ficar como está.`
+    : 'Nenhuma das 8 moedas está a subir o suficiente. Quando alguma começar, recebes um aviso no telemóvel e este ecrã diz-te quanto comprar.';
+  const passos = o => o.acao === 'comprar' ? [`Abre a MEXC e procura ${moeda(o)} (${o.base}).`, `Compra ${eur(o.montante, 2)}.`, `Marca a venda automática em ${preco(o.sl)}. Na MEXC chama-se «SL». Se o preço cair até aí, a MEXC vende sozinha.`, 'Volta aqui e regista a compra.']
+    : [`Abre a MEXC e vende ${o.tudo ? 'tudo o que tens de ' + moeda(o) : eur(o.montante, 2) + ' de ' + moeda(o)}.`, ...(o.tudo ? ['Cancela a venda automática (SL) que tinhas marcado.'] : []), 'Volta aqui e regista a venda.'];
+  const TESTES = {'Leitura do gráfico': 'A regra dos teus 5 €', 'Leitura em 15 minutos': 'A mesma regra, de 15 em 15 minutos', 'Cripto': 'Outra regra, em várias moedas', 'Nasdaq': 'Bolsa americana, uma decisão por mês', 'Nasdaq TCT': 'A regra do curso TCT'};
+  const robos = (T?.robos || []).toSorted((a, b) => (b.nome === 'Leitura do gráfico') - (a.nome === 'Leitura do gráfico'));
   el.innerHTML = `
+    <article class="cartao escuro"><div class="r">O que fazer hoje com o teu dinheiro</div><div class="veredicto">${fazer}</div><p>${porque}</p>
+      ${(R?.ordens || []).map(o => `<ol>${passos(o).map(x => `<li>${x}</li>`).join('')}</ol>`).join('')}${R?.ordens.length ? '<p class="acoes"><button class="secundario" data-ir="registar">Registar</button></p>' : ''}
+      ${R ? `<p class="r">Dinheiro real: no máximo ${eur(R.maximo, 0)} ao todo. Quem põe a ordem és sempre tu.</p>` : ''}</article>
+    ${R?.lista.length ? `<article class="cartao espaco"><h3>O que a regra vê hoje em cada moeda</h3>
+      <ul>${R.lista.map(o => `<li><strong>${esc(moeda(o))}:</strong> ${!o.forca ? 'não está a subir' : `${o.forca <= 3 ? 'sobe pouco' : o.forca <= 6 ? 'sobe' : 'sobe com força'}${o.acao ? '' : o.tens >= 0.01 ? ', manter' : ', ainda não chega para 1 €'}`}</li>`).join('')}</ul>
+      <p class="muted">Vê 9 prazos, de 5 dias a um ano. Quantos mais estiverem a subir, mais dinheiro a regra põe. A MEXC não aceita ordens abaixo de 1 €.</p></article>` : ''}
+    ${A.length ? `<article class="cartao alertas"><h3>Precisa da tua atenção</h3><ul>${A.map(a => `<li><span class="estado ${a.nivel === 'alta' ? 'evitar' : 'atencao'}">${a.nivel === 'alta' ? 'Urgente' : 'Aviso'}</span> ${esc(a.texto)}</li>`).join('')}</ul></article>` : ''}
+    ${robos.length ? `<article class="cartao tinto espaco"><h3>Testes com dinheiro a fingir</h3><p>Vários robôs experimentam regras diferentes, cada um com 50 € a fingir. Não é dinheiro teu. Servem para ver se as regras ganham antes de arriscares mais.</p>
+      <dl class="num">${robos.map(r => { const g = r.banca - r.inicial; return `<dt>${esc(TESTES[r.nome] || r.nome)}</dt><dd class="${cls(g)}">${Math.abs(g) < 0.005 ? 'sem alteração' : (g > 0 ? 'ganha ' : 'perde ') + eur(Math.abs(g), 2)}</dd>`; }).join('')}</dl>
+      <p><button class="ligacao" data-ir="trading">Ver os testes ao pormenor</button></p></article>` : ''}
+    <details class="grupo espaco"><summary>Ver tudo o resto</summary>
     <div class="topo-hoje">
-      <article class="cartao escuro"><div class="r">A tua banca</div><div class="grande">${eur(B.atual)}</div>
+      <article class="cartao"><div class="r">A tua banca, pelo que registaste</div><div class="grande">${eur(B.atual)}</div>
         <div>${dif >= 0.005 ? 'Ganho' : dif <= -0.005 ? 'Perda' : 'Sem alteração'} ${Math.abs(dif) >= 0.005 ? `de ${eur(Math.abs(dif))} (${pct(dif / B.inicial)})` : ''} desde os ${eur(B.inicial)} iniciais</div>
         ${B.serie.length > 1 ? '<div id="graf-banca"></div>' : '<p class="r">A evolução aparece aqui depois do primeiro registo.</p>'}</article>
       <article class="cartao tinto"><div class="r">Compro hoje?</div><div class="veredicto">${esc(titulo)}</div><p>${esc(texto)}</p>
-        ${h.real ? `<p><strong>Os teus ${eur(h.real.maximo, 0)} reais, em Bitcoin:</strong> ${h.real.acao === 'comprar' ? `comprar ${eur(h.real.montante, 2)} na MEXC, com venda automática (SL) em ${preco(h.real.sl)}.` : h.real.acao ? `vender ${h.real.tudo ? 'tudo' : 'cerca de ' + eur(h.real.montante, 2)} na MEXC.` : 'nada a fazer hoje.'} <button class="ligacao" data-ir="trading">Ver o gráfico</button></p>` : ''}
         ${K && h.sinais.length ? `<p class="muted">Ações e fundos: ${h.sinais.length} ${h.sinais.length === 1 ? 'sinal' : 'sinais'} de curto prazo. Não são para a MEXC. <button class="ligacao" data-ir="trading">Ver trading</button></p>` : ''}
         ${s ? `<p class="muted">Sentimento na cripto: ${esc(s.classe)} (${s.valor} em 100).</p>` : ''}</article>
     </div>
-    ${h.alertas.length ? `<article class="cartao alertas"><h3>Precisa da tua atenção</h3><ul>${h.alertas.map(a => `<li><span class="estado ${a.nivel === 'alta' ? 'evitar' : 'atencao'}">${a.nivel === 'alta' ? 'Urgente' : 'Aviso'}</span> ${esc(a.texto)}</li>`).join('')}</ul></article>` : ''}
     ${h.primeira_vez ? `<article class="cartao comeco"><h3>Começa por aqui</h3><ol>
       <li>Lê as lições. São curtas. <button class="ligacao" data-ir="aprender">Abrir lições</button></li>
       <li>Experimenta uma compra a fingir, sem gastar nada. <button class="ligacao" data-ir="oportunidades">Simular</button></li>
@@ -179,7 +199,7 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
     <details class="grupo"><summary>Moedas a evitar (${por('evitar').length})</summary>${por('evitar').map(a => ativoHtml(a, K)).join('')}</details>
     <h2>Notícias que podem mexer com o mercado</h2>${noticiasHtml(h.noticias)}
     <p><button class="secundario" data-ir="mercado">Ver todo o mercado</button></p>
-    <p class="aviso-legal"><strong>Antes de depositares dinheiro:</strong> vê se a tua plataforma tem licença europeia e quanto cobra. <button class="ligacao" data-ir="aprender" data-alvo="#dinheiro">Lê o guia de dinheiro e impostos</button></p>`;
+    <p class="aviso-legal"><strong>Antes de depositares dinheiro:</strong> vê se a tua plataforma tem licença europeia e quanto cobra. <button class="ligacao" data-ir="aprender" data-alvo="#dinheiro">Lê o guia de dinheiro e impostos</button></p></details>`;
   if (B.serie.length > 1) grafico($('#graf-banca'), [{nome: 'Banca', classe: 'l1', valores: B.serie.map(p => p.valor)}], B.serie.map(p => dia(p.data)), eur);
   el.querySelectorAll('[data-simular]').forEach(b => b.onclick = () => { parPedido = b.dataset.simular; $('#filtro-classe').value = b.dataset.classe || 'cripto'; montantePedido = b.dataset.montante; mostrar('oportunidades'); });
 });
@@ -298,7 +318,7 @@ const mostrarLeitura = () => carregar('#ler-corpo', async el => {
   el.innerHTML = `<div class="veredicto espaco">${x.mudou < 0 && !x.forca ? 'Sair' : titulo}</div><p>${forca} ${x.forca} de ${x.prazos} prazos estão em subida, no fecho de ${quando(x.dia)} (${preco(x.fecho)}).</p>
     ${cuidado ? `<p class="aviso">${cuidado}</p>` : ''}${diario ? '' : `<p class="muted">No gráfico de um dia: ${x.dia_forca ? `${x.dia_forca} de ${x.prazos} prazos em subida.` : 'sem subida. Entrar aqui é ir contra a tendência maior.'}</p>`}
     <div id="ler-graf"></div>
-    ${x.real ? `<div class="resultado-sim"><strong>Com dinheiro real, no máximo ${eur(x.real.maximo, 0)}</strong>
+    ${x.real ? `<div class="resultado-sim"><strong>Com dinheiro real, no máximo ${eur(x.real.maximo, 0)} ao todo</strong>
       <p>${x.real.acao === 'comprar' ? `A regra pede: comprar ${eur(x.real.montante, 2)} e marcar a venda automática (SL) em ${preco(x.real.sl)}.` : x.real.acao ? `A regra pede: vender ${x.real.tudo ? 'tudo' : 'cerca de ' + eur(x.real.montante, 2)}.` : 'Nada a fazer agora.'} Tens ${eur(x.real.tens, 2)} registados em Plano e a regra pede ${eur(x.real.alvo, 2)}.</p>
       <p class="muted">A ordem é sempre posta por ti na MEXC: a app não a envia. ${x.real.acao === 'comprar' ? `Vê os passos em Analisar, com ${eur(x.real.montante, 2)}, e regista a compra em Plano. ` : x.real.acao ? 'Depois regista a venda em Plano. ' : ''}Diferenças abaixo de 1 € não contam: a MEXC não aceita ordens mais pequenas.</p></div>` : ''}
     <dl class="num">${x.entrar ? `<dt>${x.forca ? 'Reforça' : 'Entra'} se fechar acima de</dt><dd>${preco(x.entrar)} (${pct(x.entrar / x.fecho - 1)})</dd>` : ''}${x.sair ? `<dt>Começa a sair se fechar abaixo de</dt><dd>${preco(x.sair)} (${pct(x.sair / x.fecho - 1)})</dd><dt>Sai de tudo abaixo de</dt><dd>${preco(x.sair_tudo)} (${pct(x.sair_tudo / x.fecho - 1)})</dd>` : ''}
@@ -336,7 +356,7 @@ const carregarTrading = () => carregar('#trading-corpo', async el => {
       <ol><li><strong>A fingir (${passou ? 'feita' : 'estás aqui'}).</strong> Dinheiro real: 0 €. O robô da cripto tem de chegar a 90 dias, 30 vendas e resultado positivo. ${C ? `Vai em ${dias} dias, ${C.desempenho.vendas} vendas e ${eur(C.banca - C.inicial)}.` : 'Ainda não começou.'} Entretanto, pratica tu na conta de treino.</li>
         <li><strong>Pouco dinheiro.</strong> No máximo 10 € reais ao todo, com a venda automática marcada na própria ordem. Também até 30 vendas.</li>
         <li><strong>Mais um pouco.</strong> Até 30 €, só se a etapa 2 acabar com ganho.</li></ol>
-      <p>A 18/12/2026 decidiste um limite mais baixo para a primeira vez: 5 € reais, só na leitura diária do Bitcoin. A ordem que a regra pede está em «Leitura do gráfico».</p>
+      <p>A 18/12/2026 decidiste um limite mais baixo para a primeira vez: 5 € reais, na leitura diária de 8 moedas. A ordem que a regra pede está no separador Hoje.</p>
       <p><strong>Quando parar:</strong> se perderes 5 € reais no total, paras e voltas à etapa 1. Nenhuma regra evita todas as perdas, mas esta impede que uma perda pequena passe a grande.</p></article>
     ${Object.keys(d.dia).length ? `<h2>O melhor do dia para trading</h2>
     <p>É o ativo que mais se mexe para o custo que tem. Diz <strong>onde</strong> há movimento, não diz se vai subir ou descer.</p>

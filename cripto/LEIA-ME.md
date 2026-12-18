@@ -93,7 +93,7 @@ Da Binance só se usa `data-api.binance.vision`, que não aceita ordens. Da MEXC
   com 50 € a fingir, sem preço de saída, como no teste. Os números dos testes rejeitados no ecrã são de 17/12/2026 e não são recalculados.
 - **Leitura do gráfico** (`tendencia.py`): nove prazos, de 5 a 360 dias. Diz se há subida, a que preço entra e a que preço sai, uma vez por dia e só com dias fechados.
   Vai em `base`, no campo `analise.tendencia` de cada cripto, ETF e ouro; a app mostra-a em Trading. O robô «Leitura do gráfico» segue-a em BTC, ETH, ETF do Nasdaq e ETF do mundo, com 50 € a fingir.
-- **Dinheiro real** (`REAL` em `core.js`): no máximo 5 €, só na leitura diária do Bitcoin. A app calcula a ordem pelo que está registado em Plano, mostra-a em Trading e avisa no telemóvel.
+- **Dinheiro real** (`REAL` em `core.js`): no máximo 5 € ao todo, na leitura diária de 8 moedas (as mais fortes primeiro). A app calcula a ordem pelo que está registado em Plano, mostra-a em Trading e avisa no telemóvel.
   Nunca a envia: quem a põe na MEXC é sempre a pessoa.
 - **Leitura em minutos** (`minutos.py`): a mesma regra em velas de 1 hora, 15 e 5 minutos, em todas as rondas do `bigodds.yml`. Grava `min:PAR` e `robo_min` em `cripto_analise`.
   Nos testes perde em 5 e 15 minutos por causa dos custos; o robô de 15 minutos, a fingir, mostra-o ao vivo. O que regista nunca é reescrito.
