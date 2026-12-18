@@ -18,6 +18,7 @@ main { padding-top: 24px; padding-bottom: 40px; }
 footer { font-size: 13px; padding-bottom: 32px; }
 .num { font-variant-numeric: tabular-nums; }
 .ganho { color: var(--ganho); } .perda { color: var(--perda); } .aviso { color: var(--aviso); }
+.escuro .ganho { color: #8fe0b0; } .escuro .perda { color: #ffb3ab; }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .kpi { padding: 16px 18px; border-radius: 10px; background: var(--cartao); border: 1px solid var(--linha); }

@@ -149,8 +149,11 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
   const R = h.real, A = h.alertas.filter(a => !a.chave?.startsWith('real:')), moeda = o => NOMES[o.base] || o.base;
   const tens = (R?.lista || []).filter(o => o.tens >= 0.01), fora = (R?.lista || []).filter(o => o.tens < 0.01 && !o.acao), posto = tens.reduce((a, o) => a + o.tens, 0), etf = R?.etf || [];
   const falta = o => o.entrar ? o.entrar / o.preco - 1 : 0;
-  const ordem = o => o.acao === 'comprar' ? `<li><strong>Entra agora: ${esc(moeda(o))}, com ${eur(o.montante, 2)}.</strong> Na MEXC, ao comprar, marca a venda automática (SL) em ${preco(o.sl)}: se o preço cair até aí, a MEXC vende sozinha.</li>`
-    : `<li><strong>Sai agora: ${esc(moeda(o))}, ${o.tudo ? 'vende tudo' : 'vende ' + eur(o.montante, 2)}.</strong>${o.tudo ? ' Cancela a venda automática (SL) que tinhas marcado.' : ''}</li>`;
+  const ordem = o => o.acao === 'comprar' ? `<div class="veredicto ganho">Entra: ${esc(moeda(o))}, com ${eur(o.montante, 2)}</div><p>Ao comprar na MEXC, marca a venda automática (SL) em ${preco(o.sl)}. Se o preço cair até aí, a MEXC vende sozinha.</p>`
+    : `<div class="veredicto perda">Sai: ${esc(moeda(o))}, ${o.tudo ? 'vende tudo' : 'vende ' + eur(o.montante, 2)}</div>${o.tudo ? '<p>Cancela a venda automática (SL) que tinhas marcado.</p>' : ''}`;
+  // ETF: o mesmo limite e a mesma ordem da cripto (os que sobem com mais força primeiro, até o limite acabar).
+  let resta = R?.maximo || 0;
+  const etfs = etf.toSorted((a, b) => b.forca - a.forca || b.peso - a.peso).map(o => { const v = Math.min(o.peso * R.maximo, resta); resta -= v; return { ...o, v }; }), entram = etfs.filter(o => o.v >= 1);
   // Xetra (onde estes ETF se negoceiam): 9h–17h30 de Frankfurt, ou seja, 8h–16h30 de Lisboa, de segunda a sexta. Não conta feriados.
   const lx = new Date(new Date().toLocaleString('en-US', {timeZone: 'Europe/Lisbon'})), hm = lx.getHours() * 60 + lx.getMinutes(), bolsaAberta = lx.getDay() >= 1 && lx.getDay() <= 5 && hm >= 480 && hm < 990;
   const TESTES = {'Leitura do gráfico': 'A regra do teu dinheiro real', 'Leitura em 15 minutos': 'A mesma regra, de 15 em 15 minutos', 'Cripto': 'Outra regra, em várias moedas', 'Nasdaq': 'Bolsa americana, uma decisão por mês', 'Nasdaq TCT': 'A regra do curso TCT'};
@@ -158,21 +161,20 @@ const carregarHoje = () => carregar('#hoje-corpo', async el => {
   el.innerHTML = `
     <article class="cartao escuro"><div class="r">Ordens de hoje, dinheiro real</div>
       ${!R ? '<div class="veredicto">Sem dados agora</div><p>Não consegui ler os preços. Não faças nada e volta daqui a pouco.</p>'
-        : R.ordens.length ? `<div class="veredicto">${R.ordens.length === 1 ? '1 ordem' : R.ordens.length + ' ordens'}</div><ol>${R.ordens.map(ordem).join('')}</ol><p>Depois de pores cada ordem na MEXC, regista-a aqui. <button class="secundario" data-ir="registar">Registar</button></p>`
+        : R.ordens.length ? `${R.ordens.map(ordem).join('')}<p>Depois de pores a ordem na MEXC, regista-a aqui. <button class="secundario" data-ir="registar">Registar</button></p>`
         : `<div class="veredicto">Nenhuma. ${tens.length ? 'Manter.' : 'Ficar parado.'}</div><p>${tens.length ? 'O que tens continua a subir e nada novo começou.' : 'Nenhuma das 8 moedas sobe o suficiente para entrar. Recebes um aviso no telemóvel quando houver ordem.'}</p>`}
       ${R ? `<p class="r">Quem põe a ordem na MEXC és sempre tu. A cripto negoceia 24 horas, todos os dias. A regra decide uma vez por dia, com o preço da meia-noite.</p>` : ''}</article>
     ${A.length ? `<article class="cartao alertas"><h3>Precisa da tua atenção</h3><ul>${A.map(a => `<li><span class="estado ${a.nivel === 'alta' ? 'evitar' : 'atencao'}">${a.nivel === 'alta' ? 'Urgente' : 'Aviso'}</span> ${esc(a.texto)}</li>`).join('')}</ul></article>` : ''}
     ${R ? `<article class="cartao espaco"><h3>A tua carteira</h3>
       <dl class="num"><dt>Limite que escolheste</dt><dd>${eur(R.maximo, 2)}</dd><dt>Em moedas</dt><dd>${eur(posto, 2)}</dd><dt>Parado</dt><dd>${eur(Math.max(0, R.maximo - posto), 2)}</dd></dl>
       ${tens.length ? `<ul>${tens.map(o => `<li><strong>${esc(moeda(o))}: ${eur(o.tens, 2)}.</strong> ${o.sl ? `Sai de tudo se o dia fechar abaixo de ${preco(o.sl)} (${pct(o.sl / o.preco - 1)}).` : 'A regra já manda sair.'}</li>`).join('')}</ul>` : '<p class="muted">Ainda não tens nenhuma moeda registada.</p>'}</article>
-    <article class="cartao espaco"><h3>O que falta para a próxima ordem</h3>
-      <ul>${fora.filter(o => o.forca).map(o => `<li><strong>${esc(moeda(o))}:</strong> já sobe, mas pouco. A regra punha ${eur(o.pedia, 2)} e a MEXC só aceita ordens de 1 € ou mais.${o.entrar ? ` Reforça se o dia fechar acima de ${preco(o.entrar)} (${pct(falta(o))}).` : ''}</li>`).join('')}
-        ${fora.filter(o => !o.forca).toSorted((a, b) => falta(a) - falta(b)).map(o => `<li><strong>${esc(moeda(o))}:</strong> entra se o dia fechar acima de ${preco(o.entrar)} (falta ${pct(falta(o)).replace('+', '')}).</li>`).join('')}</ul></article>` : ''}
-    ${etf.length ? `<article class="cartao espaco"><h3>ETF e ouro</h3>
-      <p><strong>Para ti, hoje: nenhuma ordem.</strong> Os ETF não existem na MEXC, onde tens o dinheiro. Só se compram numa corretora de bolsa.</p>
-      <p class="muted">Se abrires conta numa corretora, isto é o que a regra faz hoje por cada 10 € que reservares para um ETF. A bolsa está ${bolsaAberta ? 'aberta' : 'fechada'} agora: abre às 8h e fecha às 16h30 de Lisboa, de segunda a sexta.</p>
-      <ul>${etf.filter(o => o.forca).toSorted((a, b) => b.peso - a.peso).map(o => `<li><strong>${esc(o.nome)}: ${o.mudou > 0 && o.forca === o.mudou ? 'entra agora' : 'está dentro'}, com ${eur(o.peso * 10, 2)}.</strong> Sai de tudo se o dia fechar abaixo de ${preco(o.sl)}.</li>`).join('')}
-        ${etf.filter(o => !o.forca).toSorted((a, b) => a.entrar / a.preco - b.entrar / b.preco).map(o => `<li><strong>${esc(o.nome)}: ${o.mudou < 0 ? 'sai agora' : 'não entra'}, 0 €.</strong> Só entra se o dia fechar acima de ${preco(o.entrar)}.</li>`).join('')}</ul></article>` : ''}
+    ${fora.length ? `<article class="cartao espaco"><h3>Não entram hoje</h3><p>${fora.map(o => esc(moeda(o))).join(', ')}. Não sobem o suficiente.</p>
+      <details class="grupo"><summary>A que preço entra cada uma</summary><ul>${fora.filter(o => o.forca).map(o => `<li><strong>${esc(moeda(o))}:</strong> já sobe, mas a regra só punha ${eur(o.pedia, 2)} e a MEXC não aceita menos de 1 €.</li>`).join('')}
+        ${fora.filter(o => !o.forca).toSorted((a, b) => falta(a) - falta(b)).map(o => `<li><strong>${esc(moeda(o))}:</strong> entra se o dia fechar acima de ${preco(o.entrar)} (falta ${pct(falta(o)).replace('+', '')}).</li>`).join('')}</ul></details></article>` : ''}` : ''}
+    ${etf.length ? `<article class="cartao espaco"><h3>ETF e ouro, com ${eur(R.maximo, 0)}</h3>
+      <p class="muted">Não se compram na MEXC: pedem uma corretora de bolsa que venda frações. A bolsa está ${bolsaAberta ? 'aberta' : 'fechada'} agora (8h às 16h30 de Lisboa, de segunda a sexta).</p>
+      ${entram.map(o => `<p><strong class="ganho">Entra: ${esc(o.nome)}, com ${eur(o.v, 2)}</strong><br>Sai de tudo se o dia fechar abaixo de ${preco(o.sl)}.</p>`).join('') || '<p><strong>Nenhum entra hoje.</strong></p>'}
+      ${entram.length < etfs.length ? `<p><strong>Não entram hoje:</strong> ${etfs.filter(o => o.v < 1).map(o => esc(o.nome)).join('; ')}.</p>` : ''}</article>` : ''}
     ${robos.length ? `<article class="cartao tinto espaco"><h3>Testes com dinheiro a fingir</h3><p>Vários robôs experimentam regras diferentes, cada um com 50 € a fingir. Não é dinheiro teu. Servem para ver se as regras ganham antes de arriscares mais.</p>
       <dl class="num">${robos.map(r => { const g = r.banca - r.inicial; return `<dt>${esc(TESTES[r.nome] || r.nome)}</dt><dd class="${cls(g)}">${Math.abs(g) < 0.005 ? 'sem alteração' : (g > 0 ? 'ganha ' : 'perde ') + eur(Math.abs(g), 2)}</dd>`; }).join('')}</dl>
       <p><button class="ligacao" data-ir="trading">Ver os testes ao pormenor</button></p></article>` : ''}
